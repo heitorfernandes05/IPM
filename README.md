@@ -3,6 +3,6 @@
 # group-template
 Template do Repositório de Grupo
 
-* Aluno1: Nome1
-* Aluno2: Nome2
-* Aluno3: Nome3
+* Aluno1: Heitor Araújo Fernandes (a106874)
+* Aluno2: Henrique Moura Palma Brito (a107378)
+* Aluno3: José Pedro Joaquim Pereira (a106874)
