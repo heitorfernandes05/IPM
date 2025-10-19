@@ -68,13 +68,13 @@ O protótipo InsideAirbnb foi concebido com base em três perfis representativos
 
   * **Frame:** Compare cities
 
-  * Gráfico de barras com cidades selecionadas, opções como “Professional vs Private” e botão de exportação de gráfico para PNG.
+  * Gráfico de barras com cidades selecionadas, possui opções como “Professional vs Private” e botão de exportação de gráfico para PNG.
 
 * **Comparação entre bairros**
 
   * **Frame:** Compare Neighbourhoods
 
-  * Gráfico similar ao anterior mas centrado em bairros de uma mesma cidade. Permite comparar preços e listagens entre zonas.
+  * Gráfico similar ao anterior mas centrado em bairros de uma mesma cidade. Permite comparar preços e listagens entre zonas. Possui uma opção para mostrar os top 5 bairos com maior preço por noite.
 
 * **Exportação e relatórios**
 
