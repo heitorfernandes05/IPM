@@ -19,40 +19,146 @@
             </div>
           </nav>
 
-          <div class="grid two" style="margin-top: 28px">
-            <div class="hero">
-              <h1 class="accent">Amsterdam</h1>
-              <div class="map-placeholder">City map placeholder</div>
-              <p>
-                Amsterdam is a wonderful city, full of incredible attractions and with a wide range of accommodation.
-              </p>
-              <div class="cta-row">
-                <a class="pill" href="./temporal-analysis.html">Temporal Analysis</a>
-                <a class="pill" href="./statistics.html">Statistics</a>
-                <a class="pill" href="./compare-cities.html">Compare</a>
-                <a class="pill" href="./anomalies.html">Anomalies</a>
+          <header class="city-header">
+            <h1 class="city-title">Amsterdam</h1>
+          </header>
+
+          <div class="city-content">
+            <aside class="filters-card">
+              <h3>Filters</h3>
+
+              <div class="filters-section">
+                <span class="filters-label">Type of Graph</span>
+                <label class="checkbox-row">
+                  <input type="checkbox" checked />
+                  <span>Price/night</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" />
+                  <span>Listings</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" />
+                  <span>Occupancy</span>
+                </label>    
+              </div>
+
+              <div class="filters-section">
+                <span class="filters-label">Type of Property</span>
+                <label class="checkbox-row">
+                  <input type="checkbox" checked />
+                  <span>Entire Home</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" />
+                  <span>Private Room</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" />
+                  <span>Shared Room</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" />
+                  <span>Hotel Room</span>
+                </label>
+              </div>
+
+              <div class="filters-section">
+                <div class="range-row">
+                  <span class="filters-label">Price Range</span>
+                  <span class="price-badge">20€ - 200€</span>
+                </div>
+                <div class="slider">
+                  <div class="track"></div>
+                  <div class="thumb" style="left: 12%"></div>
+                  <div class="thumb" style="left: 72%"></div>
+                </div>
+              </div>
+
+              <div class="filters-section">
+                <span class="filters-label">Analysis Time Window</span>
+                <div class="time-pill">12 months</div>
+              </div>
+
+              <button class="pill apply-filters">Apply Options</button>
+            </aside>
+
+            <div class="main-column">
+              <div class="stats-pills">
+                <div class="pill-stat stat-card">
+                  <div class="stat-title-row">
+                    <span class="stat-label">Active Listings</span>
+                  </div>
+                  <div class="stat-body">
+                    <div class="stat-icon">
+                      <img src="../assets/listings.svg" alt="" />
+                    </div>
+                    <div class="stat-value">10366</div>
+                  </div>
+                </div>
+                <div class="pill-stat stat-card">
+                  <div class="stat-title-row">
+                    <span class="stat-label">Average price</span>
+                  </div>
+                  <div class="stat-body">
+                    <div class="stat-icon">
+                      <img src="../assets/price.svg" alt="" />
+                    </div>
+                    <div class="stat-value">189€</div>
+                  </div>
+                </div>
+                <div class="pill-stat stat-card">
+                  <div class="stat-title-row">
+                    <span class="stat-label">Occupancy rate</span>
+                  </div>
+                  <div class="stat-body">
+                    <div class="stat-icon">
+                      <img src="../assets/occupancy.svg" alt="" />
+                    </div>
+                    <div class="stat-value">72%</div>
+                  </div>
+                </div>
+                <div class="pill-stat stat-card pill-anomaly">
+                  <div class="stat-title-row anomaly-row">
+                    <div class="stat-icon anomaly-icon" aria-hidden="true">!</div>
+                    <span class="stat-label">Anomalies</span>
+                    <a class="pill pill-ghost small inline-view" href="./anomalies.html">View</a>
+                    <span class="stat-value anomaly-value">10</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="analysis-grid">
+                <div class="card city-panel">
+                  <div class="panel-header">
+                    <h3>Statistics</h3>
+                  </div>
+                  <div class="chart-placeholder large">Room type</div>
+                </div>
+
+                <div class="card city-panel">
+                  <div class="panel-header">
+                    <h3>Temporal Analysis</h3>
+                  </div>
+                  <div class="chart-placeholder large">Line chart placeholder</div>
+                </div>
+
+                <div class="card city-panel">
+                  <div class="panel-header">
+                    <h3>Top 5 neighbourhoods</h3>
+                    <a class="pill pill-ghost small" href="./options.html">Options</a>
+                  </div>
+                  <div class="chart-placeholder">Bar chart placeholder</div>
+                </div>
+
+                <div class="card city-panel">
+                  <div class="panel-header">
+                    <h3>Map</h3>
+                  </div>
+                  <div class="map-placeholder large">Amsterdam map placeholder</div>
+                </div>
               </div>
             </div>
-
-            <aside class="bubble">
-              <h3>General data</h3>
-              <div class="stat">
-                <span class="stat-label">Active Listings</span>
-                <span class="stat-value">10 366</span>
-              </div>
-              <div class="stat">
-                <span class="stat-label">Average price (per night)</span>
-                <span class="stat-value">189€</span>
-              </div>
-              <div class="stat">
-                <span class="stat-label">Average occupancy rate</span>
-                <span class="stat-value">72%</span>
-              </div>
-              <div class="stat">
-                <span class="stat-label">Listings per 1000 residents</span>
-                <span class="stat-value">48 / 1000</span>
-              </div>
-            </aside>
           </div>
         </div>
       </section>
