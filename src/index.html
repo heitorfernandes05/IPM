@@ -13,28 +13,61 @@
           <nav class="top-nav">
             <div class="logo">Inside<span class="accent">Airbnb</span></div>
             <div class="nav-links">
-              <a class="nav-link" href="./index.html">Home</a>
               <a class="nav-link" href="./pages/donate.html">Donate</a>
               <a class="nav-link" href="./pages/about.html">About us</a>
             </div>
           </nav>
 
-          <div class="hero welcome">
+          <div class="hero welcome home-hero">
             <h1>Welcome to <span class="accent">InsideAirbnb</span>!</h1>
-            <p class="welcome-lead">Explore the Airbnb impact on your city</p>
+            <p class="tagline">Choose a city</p>
 
-            <label class="search" aria-label="Search city">
-              <input type="search" placeholder="Search by city name" />
-              <button aria-label="Search">
-                🔍
-              </button>
-            </label>
+            <div class="search-row">
+              <label class="search home-search" aria-label="Search city">
+                <input type="search" placeholder="Search by city name" />
+                <button aria-label="Search">
+                  🔍
+                </button>
+              </label>
+              <a class="pill filter-pill" href="./pages/options.html">Filters</a>
+            </div>
 
-            <div class="hero-actions" style="gap: 24px; margin-top: 8px">
-              <a class="cta-card" href="./pages/trending.html">
-                <span>Explore trending cities!</span>
-                <span style="font-size: 26px">→</span>
+            <div class="city-grid">
+              <a class="city-card anomaly" href="./pages/city-overview.html?city=amsterdam">
+                <span class="flag" aria-hidden="true">🇳🇱</span>
+                <span class="city-label">Amsterdam</span>
+                <span class="alert-dot" aria-label="Anomaly detected">!</span>
               </a>
+              <a class="city-card" href="./pages/city-overview.html?city=lisbon">
+                <span class="flag" aria-hidden="true">🇵🇹</span>
+                <span class="city-label">Lisbon</span>
+              </a>
+              <a class="city-card" href="./pages/city-overview.html?city=porto">
+                <span class="flag" aria-hidden="true">🇵🇹</span>
+                <span class="city-label">Porto</span>
+              </a>
+              <a class="city-card" href="./pages/city-overview.html?city=dublin">
+                <span class="flag" aria-hidden="true">🇮🇪</span>
+                <span class="city-label">Dublin</span>
+              </a>
+              <a class="city-card anomaly" href="./pages/city-overview.html?city=paris">
+                <span class="flag" aria-hidden="true">🇫🇷</span>
+                <span class="city-label">Paris</span>
+                <span class="alert-dot" aria-label="Anomaly detected">!</span>
+              </a>
+              <a class="city-card anomaly" href="./pages/city-overview.html?city=berlin">
+                <span class="flag" aria-hidden="true">🇩🇪</span>
+                <span class="city-label">Berlin</span>
+                <span class="alert-dot" aria-label="Anomaly detected">!</span>
+              </a>
+            </div>
+
+            <div class="legend-row">
+              <div class="legend">
+                <span class="alert-dot" aria-hidden="true">!</span>
+                <span>- Anomaly detected!</span>
+              </div>
+              <a class="pill compare-pill" href="./pages/compare-cities.html">Compare cities</a>
             </div>
           </div>
 
