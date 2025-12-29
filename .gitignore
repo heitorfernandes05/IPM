@@ -26,3 +26,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Data dumps
+backend/build_jsondb/db/**/*.csv
