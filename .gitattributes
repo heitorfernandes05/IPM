@@ -1,0 +1,2 @@
+backend/build_jsondb/db.json filter=lfs diff=lfs merge=lfs -text
+backend/build_jsondb/db/** filter=lfs diff=lfs merge=lfs -text
