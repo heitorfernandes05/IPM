@@ -29,3 +29,4 @@ yarn-error.log*
 
 # Data dumps
 backend/build_jsondb/db/
+backend/build_jsondb/db.json
