@@ -7,3 +7,11 @@ export async function apiGet(path) {
   }
   return res.json();
 }
+
+export function fetchCityStats() {
+  return apiGet("/city-stats");
+}
+
+export function fetchListings() {
+  return apiGet("/listings");
+}
