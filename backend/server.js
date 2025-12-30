@@ -11,6 +11,9 @@ function loadData() {
   return JSON.parse(raw);
 }
 
+const normalizeCity = (name) =>
+  name ? name.toString().toLowerCase().replace(/\s+/g, "") : "";
+
 function flattenListings(db) {
   const result = [];
   for (const [country, cities] of Object.entries(db || {})) {
@@ -51,11 +54,17 @@ function buildCityStats(listings) {
     const entry = byCity.get(key);
     entry.listingCount += 1;
     const occ = Number(row.estimated_occupancy_l365d);
+    const avail = Number(row.availability_365);
     if (!Number.isNaN(occ)) {
       entry.occSum += occ;
       entry.occCount += 1;
-      if (occ > 300) entry.has_anomaly = true;
     }
+
+    const hasOccValue = !Number.isNaN(occ);
+    const occAnomaly = hasOccValue && occ >= 300;
+    const shouldCheckAvail = !hasOccValue; // only when occupancy is null/absent
+    const availAnomaly = shouldCheckAvail && !Number.isNaN(avail) && avail < 65;
+    if (occAnomaly || availAnomaly) entry.has_anomaly = true;
   }
 
   return Array.from(byCity.values()).map((c) => ({
@@ -85,8 +94,8 @@ function createApp() {
       filtered = filtered.filter((r) => (r.country || "").toLowerCase() === c);
     }
     if (city) {
-      const c = city.toLowerCase();
-      filtered = filtered.filter((r) => (r.city || "").toLowerCase() === c);
+      const c = normalizeCity(city);
+      filtered = filtered.filter((r) => normalizeCity(r.city) === c);
     }
     if (quarter) {
       const q = quarter.toLowerCase();

@@ -92,7 +92,12 @@ export const useCitiesStore = defineStore("cities", {
       for (const row of state.listingsMap.values()) {
         const cityKey = normalizeCityName(row.city);
         const occ = Number(row.estimated_occupancy_l365d);
-        if (!Number.isNaN(occ) && occ >= 300) {
+        const avail = Number(row.availability_365);
+        const hasOccNumber = !Number.isNaN(occ);
+        const occAnomaly = hasOccNumber && occ >= 300;
+        const checkAvail = !hasOccNumber; // only when occupancy is null/absent
+        const availAnomaly = checkAvail && !Number.isNaN(avail) && avail < 65;
+        if (occAnomaly || availAnomaly) {
           set.add(cityKey);
         }
       }

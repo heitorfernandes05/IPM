@@ -32,7 +32,10 @@
           </div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">Anomalies</div>
+          <div class="metric-header">
+            <div class="metric-label">Anomalies</div>
+            <button class="view-btn" @click="goAnomalies">View</button>
+          </div>
           <div class="metric-body">
             <img class="metric-icon" :src="markIcon" alt="Anomalies" />
             <div class="metric-value">{{ stats.anomalies ?? "—" }}</div>
@@ -63,15 +66,130 @@
           </div>
           <div class="filter-group">
             <div class="filter-title">Analysis Time Window</div>
-            <div class="chip wide">12 months</div>
+            <div class="quarter-picker">
+              <button class="chip wide selectable" @click="showQuarterOptions = !showQuarterOptions">
+                <template v-if="currentQuarter === 'all'">All year</template>
+                <template v-else-if="currentQuarter">Quarter {{ currentQuarterLabel }}</template>
+                <template v-else>All year</template>
+              </button>
+              <div v-if="showQuarterOptions" class="quarter-menu">
+                <button
+                  v-for="opt in quarterOptions"
+                  :key="opt.value"
+                  class="quarter-option"
+                  @click="selectQuarter(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
           </div>
           <button class="apply-btn" disabled>Apply Options</button>
         </aside>
 
         <div class="panels">
-          <div class="panel">
+          <div class="panel stats-panel">
             <div class="panel-header">Statistics</div>
-            <div class="placeholder">falta adicionar gráfico / tabela</div>
+            <div class="stats-scroll">
+              <div class="stat-card">
+                <div class="stat-title">Room type</div>
+                <div class="room-grid">
+                  <div class="room-bars">
+                    <div class="bar-item">
+                      <span>Entire home/apt</span>
+                      <div class="bar-track">
+                        <div
+                          class="bar-fill entire"
+                          :style="{ width: roomTypePerc.entire + '%' }"
+                          :title="`${roomTypeCounts.entire} entire homes/apartments`"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="bar-item">
+                      <span>Private room</span>
+                      <div class="bar-track">
+                        <div
+                          class="bar-fill private"
+                          :style="{ width: roomTypePerc.private + '%' }"
+                          :title="`${roomTypeCounts.private} private rooms`"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="bar-item">
+                      <span>Shared room</span>
+                      <div class="bar-track">
+                        <div
+                          class="bar-fill shared"
+                          :style="{ width: roomTypePerc.shared + '%' }"
+                          :title="`${roomTypeCounts.shared} shared rooms`"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="bar-item">
+                      <span>Hotel room</span>
+                      <div class="bar-track">
+                        <div
+                          class="bar-fill hotel"
+                          :style="{ width: roomTypePerc.hotel + '%' }"
+                          :title="`${roomTypeCounts.hotel} hotel rooms`"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="bar-legend">Listings</div>
+                  </div>
+                  <div class="room-stats">
+                    <div class="room-highlight">
+                      {{ roomTypePerc.entire.toFixed(1) }}%
+                      <div class="room-sub">entire homes/apartments</div>
+                    </div>
+                    <div class="room-line">
+                      {{ roomTypeCounts.entire }} ({{ roomTypePerc.entire.toFixed(1) }}%)
+                      <span class="room-sub">entire homes/apartments</span>
+                    </div>
+                    <div class="room-line">
+                      {{ roomTypeCounts.private }} ({{ roomTypePerc.private.toFixed(1) }}%)
+                      <span class="room-sub">private rooms</span>
+                    </div>
+                    <div class="room-line">
+                      {{ roomTypeCounts.shared }} ({{ roomTypePerc.shared.toFixed(1) }}%)
+                      <span class="room-sub">shared rooms</span>
+                    </div>
+                    <div class="room-line">
+                      {{ roomTypeCounts.hotel }} ({{ roomTypePerc.hotel.toFixed(1) }}%)
+                      <span class="room-sub">hotel rooms</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="stat-card activity-card">
+                <div class="stat-title">Activity</div>
+                <div class="activity-grid">
+                  <div class="activity-text">
+                    The minimum stay, price and number of reviews have been used to estimate the number
+                    of nights booked and the income for each listing, for 
+                    <span class="highlight-period">{{ periodLabel }}</span>.
+                  </div>
+                  <div class="activity-metrics">
+                    <div class="metric-line">{{ activity.avgNights ?? "—" }} <span>average nights booked</span></div>
+                    <div class="metric-line">{{ activity.avgPrice ?? "—" }}€ <span>price/night</span></div>
+                    <div class="metric-line">{{ activity.avgIncome ?? "—" }}€ <span>average income</span></div>
+                  </div>
+                </div>
+                <div class="histogram">
+                  <div class="hist-y">Listings</div>
+                  <div class="hist-bars">
+                    <div v-for="(bin, idx) in activity.occBins" :key="idx" class="hist-bar">
+                      <div class="hist-fill" :style="{ height: bin.height + '%' }" :title="`${bin.count} listings`"></div>
+                      <div class="hist-label">{{ bin.label }}</div>
+                    </div>
+                  </div>
+                  <div class="hist-x">Occupancy rate ({{ periodLabel }})</div>
+                </div>
+              </div>
+              <div class="stat-card">Estatística 3</div>
+              <div class="stat-card">Estatística 4</div>
+              <div class="stat-card">Estatística 5</div>
+            </div>
           </div>
 
           <div class="panel">
@@ -105,10 +223,11 @@ import houseIcon from "../assets/house.svg";
 import competitiveIcon from "../assets/competitive.svg";
 import homeIcon from "../assets/home.svg";
 import markIcon from "../assets/mark.svg";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 const props = defineProps({ city: String });
 const route = useRoute();
+const router = useRouter();
 
 const loading = ref(false);
 const error = ref("");
@@ -117,11 +236,79 @@ const stats = ref({
   avgPrice: null,
   occRate: null,
   anomalies: null,
+  roomCounts: { entire: 0, private: 0, shared: 0, hotel: 0 },
+});
+const activity = ref({
+  avgNights: null,
+  avgPrice: null,
+  avgIncome: null,
+  occBins: [],
 });
 
 const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
 );
+
+const totalRooms = computed(() => {
+  const rc = stats.value.roomCounts;
+  return (rc.entire || 0) + (rc.private || 0) + (rc.shared || 0) + (rc.hotel || 0);
+});
+
+const roomTypeCounts = computed(() => stats.value.roomCounts || {});
+
+const roomTypePerc = computed(() => {
+  const total = totalRooms.value || 1; // avoid division by zero
+  const rc = stats.value.roomCounts;
+  return {
+    entire: ((rc.entire || 0) * 100) / total,
+    private: ((rc.private || 0) * 100) / total,
+    shared: ((rc.shared || 0) * 100) / total,
+    hotel: ((rc.hotel || 0) * 100) / total,
+  };
+});
+
+const currentQuarter = computed(() => {
+  const q = route.query.quarter;
+  if (!q || q === "all") return "all";
+  if (["q1", "q2", "q3"].includes(String(q).toLowerCase())) {
+    return String(q).toLowerCase();
+  }
+  return "all";
+});
+
+const currentQuarterLabel = computed(() => {
+  if (currentQuarter.value === "all") return "";
+  return currentQuarter.value.replace("q", "");
+});
+
+const periodLabel = computed(() => {
+  if (currentQuarter.value === "all") return "12 months";
+  const q = currentQuarter.value.replace("q", "");
+  return `Quarter ${q}`;
+});
+
+const showQuarterOptions = ref(false);
+const quarterOptions = [
+  { label: "Quarter 1", value: "q1" },
+  { label: "Quarter 2", value: "q2" },
+  { label: "Quarter 3", value: "q3" },
+  { label: "All year", value: "all" },
+];
+
+const goAnomalies = () => {
+  router.push(`/city/${props.city}/anomalies`);
+};
+
+function selectQuarter(value) {
+  const query = { ...route.query };
+  if (value === "all") {
+    delete query.quarter;
+  } else {
+    query.quarter = value;
+  }
+  router.push({ path: route.path, query });
+  showQuarterOptions.value = false;
+}
 
 async function load() {
   loading.value = true;
@@ -131,6 +318,13 @@ async function load() {
     avgPrice: null,
     occRate: null,
     anomalies: null,
+    roomCounts: { entire: 0, private: 0, shared: 0, hotel: 0 },
+  };
+  activity.value = {
+    avgNights: null,
+    avgPrice: null,
+    avgIncome: null,
+    occBins: [],
   };
 
   try {
@@ -143,6 +337,15 @@ async function load() {
     const data = await apiGet(`/listings?${params.toString()}`);
 
     stats.value.activeListings = data.length;
+    const roomCounts = { entire: 0, private: 0, shared: 0, hotel: 0 };
+    data.forEach((x) => {
+      const type = String(x.room_type || "").toLowerCase();
+      if (type.includes("entire")) roomCounts.entire += 1;
+      else if (type.includes("private")) roomCounts.private += 1;
+      else if (type.includes("shared")) roomCounts.shared += 1;
+      else if (type.includes("hotel")) roomCounts.hotel += 1;
+    });
+    stats.value.roomCounts = roomCounts;
 
     const prices = data
       .map((x) => String(x.price ?? "").replace(/[^\d.]/g, ""))
@@ -161,7 +364,74 @@ async function load() {
       stats.value.occRate = avgOcc.toFixed(0);
     }
 
-    stats.value.anomalies = occs.filter((n) => n > 300).length;
+    stats.value.anomalies = data.filter((x) => {
+      const occ = Number(x.estimated_occupancy_l365d);
+      const avail = Number(x.availability_365);
+      const hasOccNumber = !Number.isNaN(occ);
+      const occAnomaly = hasOccNumber && occ >= 300;
+      const checkAvail = !hasOccNumber; // only when occupancy is null/absent
+      const availAnomaly = checkAvail && !Number.isNaN(avail) && avail < 65;
+      return occAnomaly || availAnomaly;
+    }).length;
+
+    // Activity stats: use minimum_nights, price, reviews_per_month to estimate nights & income (placeholder averages)
+    const nights = data
+      .map((x) => Number(x.minimum_nights))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (nights.length) {
+      const avgNights = nights.reduce((a, b) => a + b, 0) / nights.length;
+      activity.value.avgNights = avgNights.toFixed(0);
+    }
+    if (prices.length) {
+      const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
+      activity.value.avgPrice = avg.toFixed(0);
+    }
+    const income = prices.map((p, idx) => {
+      const rev = Number(data[idx]?.reviews_per_month);
+      if (!Number.isFinite(p) || !Number.isFinite(rev)) return null;
+      return p * (rev || 0);
+    }).filter((n) => Number.isFinite(n));
+    if (income.length) {
+      const avgIncome = income.reduce((a, b) => a + b, 0) / income.length;
+      activity.value.avgIncome = avgIncome.toFixed(0);
+    }
+
+    // Occupancy histogram bins
+    const bins = [
+      { label: "0", min: null, max: 0 },
+      { label: "1-30", min: 1, max: 30 },
+      { label: "31-60", min: 31, max: 60 },
+      { label: "61-90", min: 61, max: 90 },
+      { label: "91-120", min: 91, max: 120 },
+      { label: "121-150", min: 121, max: 150 },
+      { label: "151-180", min: 151, max: 180 },
+      { label: "181-210", min: 181, max: 210 },
+      { label: "211-255+", min: 211, max: null },
+    ].map((b) => ({ ...b, count: 0 }));
+
+    occs.forEach((val) => {
+      if (!Number.isFinite(val) || val < 0) return;
+      for (const bin of bins) {
+        if (bin.min === null && bin.max === 0 && val === 0) {
+          bin.count += 1;
+          return;
+        }
+        if (bin.min !== null && bin.max !== null && val >= bin.min && val <= bin.max) {
+          bin.count += 1;
+          return;
+        }
+        if (bin.max === null && val >= bin.min) {
+          bin.count += 1;
+          return;
+        }
+      }
+    });
+
+    const maxCount = Math.max(...bins.map((b) => b.count), 1);
+    activity.value.occBins = bins.map((b) => ({
+      ...b,
+      height: Math.max((b.count / maxCount) * 100, 2),
+    }));
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -178,6 +448,13 @@ watch(
 watch(
   () => route.query.quarter,
   () => load()
+);
+
+watch(
+  () => route.query.quarter,
+  () => {
+    showQuarterOptions.value = false;
+  }
 );
 </script>
 
@@ -215,10 +492,16 @@ watch(
   box-shadow: 0 14px 28px rgba(31, 120, 130, 0.25);
 }
 
+.metric-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .metric-label {
-  font-size: 14px;
-  font-weight: 700;
-  opacity: 0.9;
+  font-size: 18px;
+  font-weight: 800;
+  opacity: 0.95;
 }
 
 .metric-body {
@@ -226,6 +509,7 @@ watch(
   align-items: center;
   gap: 10px;
   margin-top: 8px;
+  justify-content: center;
 }
 
 .metric-icon {
@@ -237,6 +521,18 @@ watch(
 .metric-value {
   font-size: 26px;
   font-weight: 800;
+}
+
+.view-btn {
+  border: none;
+  background: #2c8a8d;
+  color: #fff;
+  border-radius: 16px;
+  padding: 6px 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(31, 120, 130, 0.25);
+  font-size: 12px;
 }
 
 .layout {
@@ -287,11 +583,53 @@ watch(
   padding: 8px 14px;
 }
 
+.chip.selectable {
+  cursor: pointer;
+  border: 1px solid rgba(27, 45, 75, 0.2);
+}
+
 .slider-placeholder {
   height: 10px;
   background: linear-gradient(90deg, #3a758c 30%, #1b2d4b 30%);
   border-radius: 8px;
   margin-top: 8px;
+}
+
+.quarter-picker {
+  position: relative;
+  display: inline-block;
+}
+
+.quarter-menu {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  background: #d7e6ec;
+  border-radius: 12px;
+  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.18);
+  min-width: 160px;
+  z-index: 5;
+  padding: 6px;
+}
+
+.quarter-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: rgba(115, 185, 197, 0.8);
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 4px 0;
+  color: #1b2d4b;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.quarter-option:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(16, 40, 73, 0.12);
 }
 
 .apply-btn {
@@ -319,6 +657,205 @@ watch(
   padding: 12px;
   box-shadow: 0 10px 22px rgba(16, 40, 73, 0.12);
   min-height: 200px;
+}
+
+.stats-panel {
+  max-height: 500px;
+}
+
+.stats-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 560px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.stat-card {
+  background: #d7e6ec;
+  border-radius: 14px;
+  padding: 14px;
+  min-height: 280px;
+  color: #1b2d4b;
+  font-weight: 800;
+  box-shadow: 0 8px 18px rgba(16, 40, 73, 0.12);
+  overflow: hidden;
+}
+
+.activity-card {
+  min-height: 380px;
+}
+
+.stat-title {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.room-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.room-bars {
+  background: #f5f8fa;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.bar-item {
+  margin-bottom: 8px;
+}
+
+.bar-item span {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.bar-track {
+  height: 12px;
+  background: #d0dbe3;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 10px;
+}
+
+.bar-legend {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b2d4b;
+}
+
+.bar-fill.entire { background: #e65353; }
+.bar-fill.private { background: #7fb455; }
+.bar-fill.shared { background: #f4c542; }
+.bar-fill.hotel { background: #5b7bb5; }
+
+.room-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.room-highlight {
+  font-size: 22px;
+}
+
+.room-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.room-line {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.activity-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.activity-text {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1b2d4b;
+}
+
+.activity-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 800;
+  color: #1b2d4b;
+}
+
+.activity-metrics .metric-line span {
+  display: block;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.histogram {
+  margin-top: 12px;
+  background: #f5f8fa;
+  border-radius: 14px;
+  padding: 10px 2px 2px;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 4px;
+  align-items: stretch;
+  min-height: 180px;
+}
+
+.hist-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+.hist-bars {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  height: 100%;
+  overflow-x: auto;
+}
+
+.hist-fill {
+  width: 60%;
+  background: #5a93cc;
+  border-radius: 6px 6px 2px 2px;
+  transition: opacity 120ms ease;
+}
+
+.hist-fill:hover {
+  opacity: 0.8;
+}
+
+.hist-label {
+  margin-top: 4px;
+  font-size: 10px;
+  text-align: center;
+  color: #1b2d4b;
+}
+
+.hist-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  font-size: 11px;
+  color: #1b2d4b;
+  font-weight: 700;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.hist-x {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  text-align: center;
+  font-size: 11px;
+  color: #1b2d4b;
+  font-weight: 700;
 }
 
 .panel-header {
