@@ -193,13 +193,80 @@
           </div>
 
           <div class="panel">
-            <div class="panel-header">Temporal Analysis</div>
-            <div class="placeholder">falta adicionar gráfico temporal</div>
+            <div class="panel-header with-btn">
+              <span>Temporal Analysis</span>
+              <button class="view-btn panel-view" @click="goTemporal">View</button>
+            </div>
+            <div v-if="temporalPoints.length" class="temporal-chart">
+              <div class="temp-left">
+                <div class="temp-y-label">Occupancy rate (%)</div>
+                <div class="temp-y-ticks">
+                  <div v-for="tick in tempTicks" :key="tick" class="temp-y-tick">
+                    {{ tick }}
+                  </div>
+                </div>
+              </div>
+              <div class="temp-plot">
+                <svg viewBox="0 0 300 120" preserveAspectRatio="none" class="temp-svg">
+                  <polyline
+                    fill="none"
+                    stroke="#5aa9b0"
+                    stroke-width="4"
+                    :points="polylinePoints"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle
+                    v-for="(p, idx) in svgPoints"
+                    :key="idx"
+                    :cx="p.x"
+                    :cy="p.y"
+                    r="5"
+                    fill="#2b6d73"
+                    stroke="#2b6d73"
+                  />
+                </svg>
+                <div class="temp-grid-lines">
+                  <div class="temp-grid-line" v-for="tick in tempTicks" :key="tick"></div>
+                </div>
+                <div class="temp-base-line"></div>
+                <div class="temp-labels">
+                  <div v-for="p in temporalPoints" :key="p.quarter" class="temp-label">
+                    {{ p.label }}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="placeholder">falta adicionar gráfico temporal</div>
           </div>
 
           <div class="panel">
             <div class="panel-header">Top 5 neighbourhoods</div>
-            <div class="placeholder">falta adicionar gráfico</div>
+            <div v-if="topHoods.length" class="top-hoods">
+              <div class="simple-bars" :style="{ gridTemplateColumns: hoodGridColumns }">
+                <div class="base-line"></div>
+                  <div
+                    v-for="hood in topHoods"
+                  :key="hood.name"
+                  class="simple-bar"
+                  :title="`${hood.name}: €${hood.avg.toFixed(0)}`"
+                >
+                  <div
+                    class="simple-bar-fill"
+                    :style="{ height: Math.max((hood.avg / hoodMaxScaled) * 100, 6) + '%' }"
+                  >
+                    <span class="hood-value">€{{ hood.avg.toFixed(0) }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="hood-labels" :style="{ gridTemplateColumns: hoodGridColumns }">
+                <div v-for="hood in topHoods" :key="hood.name" class="hood-label">
+                  {{ hood.name }}
+                </div>
+              </div>
+              <div class="hood-x">Top 5 neighbourhoods – Price per night (€)</div>
+            </div>
+            <div v-else class="placeholder">falta adicionar gráfico</div>
           </div>
 
           <div class="panel">
@@ -244,6 +311,8 @@ const activity = ref({
   avgIncome: null,
   occBins: [],
 });
+const topHoods = ref([]);
+const temporalPoints = ref([]);
 
 const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
@@ -287,6 +356,30 @@ const periodLabel = computed(() => {
   return `Quarter ${q}`;
 });
 
+const topHoodMax = computed(() =>
+  Math.max(...topHoods.value.map((h) => h.avg || 0), 1)
+);
+const hoodYAxis = computed(() => []);
+const hoodMaxScaled = computed(() => Math.max(topHoodMax.value, 1));
+const hoodGridColumns = computed(() =>
+  topHoods.value.length ? `repeat(${topHoods.value.length}, minmax(60px, 1fr))` : "repeat(1, 1fr)"
+);
+
+const tempTicks = [0, 20, 40, 60, 80, 100];
+const svgPoints = computed(() => {
+  if (!temporalPoints.value.length) return [];
+  const maxX = 300;
+  const maxY = 120;
+  const n = temporalPoints.value.length;
+  return temporalPoints.value.map((p, idx) => {
+    const x = (maxX / (n - 1 || 1)) * idx;
+    const y = maxY - Math.min(Math.max(p.value, 0), 100) * (maxY / 100);
+    return { x, y };
+  });
+});
+
+const polylinePoints = computed(() => svgPoints.value.map((p) => `${p.x},${p.y}`).join(" "));
+
 const showQuarterOptions = ref(false);
 const quarterOptions = [
   { label: "Quarter 1", value: "q1" },
@@ -297,6 +390,10 @@ const quarterOptions = [
 
 const goAnomalies = () => {
   router.push(`/city/${props.city}/anomalies`);
+};
+
+const goTemporal = () => {
+  router.push(`/city/${props.city}/temporal`);
 };
 
 function selectQuarter(value) {
@@ -326,6 +423,8 @@ async function load() {
     avgIncome: null,
     occBins: [],
   };
+  topHoods.value = [];
+  temporalPoints.value = [];
 
   try {
     const params = new URLSearchParams();
@@ -355,7 +454,6 @@ async function load() {
       const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
       stats.value.avgPrice = avg.toFixed(0);
     }
-
     const occs = data
       .map((x) => Number(x.estimated_occupancy_l365d))
       .filter((n) => Number.isFinite(n) && n >= 0);
@@ -432,6 +530,45 @@ async function load() {
       ...b,
       height: Math.max((b.count / maxCount) * 100, 2),
     }));
+
+    // Top 5 neighbourhoods by avg price/night
+    const hoodMap = new Map();
+    data.forEach((x) => {
+      const hood = x.neighbourhood_cleansed || x.neighbourhood;
+      if (!hood) return;
+      const price = Number(String(x.price ?? "").replace(/[^\d.]/g, ""));
+      if (!Number.isFinite(price) || price <= 0) return;
+      const key = hood.toString();
+      if (!hoodMap.has(key)) hoodMap.set(key, { sum: 0, count: 0 });
+      const h = hoodMap.get(key);
+      h.sum += price;
+      h.count += 1;
+    });
+    const hoodsArr = Array.from(hoodMap.entries())
+      .map(([name, v]) => ({ name, avg: v.count ? v.sum / v.count : 0 }))
+      .filter((h) => h.avg > 0)
+      .sort((a, b) => b.avg - a.avg)
+      .slice(0, 5);
+    topHoods.value = hoodsArr;
+
+    // Temporal occupancy per quarter
+    const quarters = ["q1", "q2", "q3"];
+    const tempData = [];
+    for (const q of quarters) {
+      const qp = new URLSearchParams();
+      qp.set("city", props.city);
+      qp.set("quarter", q);
+      const qData = await apiGet(`/listings?${qp.toString()}`);
+      const qOccs = qData
+        .map((x) => Number(x.estimated_occupancy_l365d))
+        .filter((n) => Number.isFinite(n) && n >= 0);
+      const avgQ = qOccs.length
+        ? qOccs.reduce((a, b) => a + b, 0) / qOccs.length
+        : 0;
+      const labelMap = { q1: "Jan-Mar", q2: "Apr-Jun", q3: "Jul-Sep" };
+      tempData.push({ quarter: q, label: labelMap[q] || q.toUpperCase(), value: Number(avgQ.toFixed(1)) });
+    }
+    temporalPoints.value = tempData;
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -692,6 +829,179 @@ watch(
   margin-bottom: 8px;
 }
 
+.top-hoods {
+  background: #f5f8fa;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.simple-bars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+  align-items: end;
+  gap: 8px;
+  height: 200px;
+  padding: 25px 0 0;
+}
+
+.base-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.simple-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+.simple-bar-fill {
+  width: 100%;
+  background: #73b9c5;
+  border-radius: 10px 10px 4px 4px;
+  position: relative;
+  min-height: 24px;
+}
+
+.hood-value {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: #1b2d4b;
+  font-weight: 800;
+}
+
+.hood-labels {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hood-label {
+  font-size: 12px;
+  text-align: center;
+  color: #1b2d4b;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.hood-x {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1b2d4b;
+}
+
+.temporal-chart {
+  position: relative;
+  background: #f5f8fa;
+  border-radius: 14px;
+  padding: 10px;
+  height: 200px;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  column-gap: 8px;
+}
+
+.temp-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  position: relative;
+}
+
+.temp-plot {
+  position: relative;
+}
+
+.temp-svg {
+  position: absolute;
+  inset: 12px 8px 36px 0;
+  width: calc(100% - 8px);
+  height: calc(100% - 48px);
+}
+
+.temp-base-line {
+  position: absolute;
+  left: 0;
+  right: 8px;
+  bottom: 34px;
+  height: 2px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.temp-grid-lines {
+  position: absolute;
+  left: 0;
+  right: 8px;
+  bottom: 34px;
+  top: 12px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+}
+
+.temp-grid-line {
+  height: 2px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.temp-labels {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  font-weight: 800;
+  color: #1b2d4b;
+}
+
+.temp-label {
+  font-size: 12px;
+}
+
+.temp-y-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-60%, -90%) rotate(-90deg);
+  font-size: 12px;
+  font-weight: 800;
+  color: #1b2d4b;
+  white-space: nowrap;
+}
+
+.temp-y-ticks {
+  position: absolute;
+  top: 12px;
+  bottom: 34px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.temp-y-tick {
+  font-size: 11px;
+  color: #1b2d4b;
+  font-weight: 700;
+}
+
 .room-grid {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
@@ -863,6 +1173,19 @@ watch(
   font-size: 18px;
   color: #1b2d4b;
   margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel-header.with-btn {
+  gap: 8px;
+}
+
+.panel-view {
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 12px;
 }
 
 .placeholder {
