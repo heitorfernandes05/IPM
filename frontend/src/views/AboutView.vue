@@ -46,6 +46,7 @@ import AppHeader from "../components/AppHeader.vue";
 
 <style scoped>
 .page {
+  width: 100%;
   min-height: 100vh;
   position: relative;
   background: #f7fbff;
@@ -108,9 +109,9 @@ import AppHeader from "../components/AppHeader.vue";
 
 .bg {
   position: absolute;
-  right: 4%;
+  right: 0;
   bottom: 0;
-  width: 520px;
+  width: 700px;
   opacity: 0.9;
   z-index: 0;
   pointer-events: none;

@@ -804,9 +804,10 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 560px;
+  max-height: 400px;
   overflow-y: auto;
   padding-right: 8px;
+  border-radius: 14px;
 }
 
 .stat-card {

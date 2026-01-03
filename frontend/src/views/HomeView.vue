@@ -55,7 +55,7 @@
       </div>
     </main>
 
-    <div class="bg-shape"></div>
+    <img class="bg" src="../assets/background.svg" alt="" />
 
     <div v-if="showQuarterPicker" class="overlay" @click.self="showQuarterPicker = false">
       <div class="picker">
@@ -188,8 +188,8 @@ onMounted(() => {
 
 .title-block h1 {
   margin: 0;
-  font-size: 34px;
-  font-weight: 800;
+  font-size: 42px;
+  font-weight: 600;
   letter-spacing: 0.2px;
 }
 
@@ -208,7 +208,7 @@ onMounted(() => {
   grid-template-columns: 1fr auto;
   gap: 12px;
   align-items: center;
-  margin: 18px 0 22px;
+  margin: 56px 0px 112px 0px;
 }
 
 .search-box {
@@ -326,18 +326,12 @@ onMounted(() => {
   min-width: 170px;
 }
 
-.bg-shape {
+.bg {
   position: absolute;
-  right: 6%;
-  top: 180px;
-  width: 420px;
-  height: 420px;
-  background:
-    linear-gradient(135deg, rgba(211, 90, 70, 0.28), rgba(211, 90, 70, 0.16));
-  filter: blur(18px);
-  opacity: 0.65;
-  transform: rotate(3deg);
-  border-radius: 32px;
+  right: 0;
+  bottom: 0;
+  width: 700px;
+  opacity: 0.9;
   z-index: 0;
   pointer-events: none;
 }

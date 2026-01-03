@@ -23,7 +23,7 @@
         <p>*** The project does not accept any money from hotel owners or operators except when they are paying for data for their own independent research</p>
       </section>
     </main>
-    <div class="bg-shape"></div>
+    <img class="bg" src="../assets/background.svg" alt="" />
   </div>
 </template>
 
@@ -33,9 +33,11 @@ import AppHeader from "../components/AppHeader.vue";
 
 <style scoped>
 .page {
+  width: 100%;
   min-height: 100vh;
   position: relative;
   background: #f7fbff;
+  overflow: hidden;
 }
 
 .content {
@@ -75,6 +77,7 @@ import AppHeader from "../components/AppHeader.vue";
   border: none;
   border-radius: 16px;
   padding: 14px 28px;
+  margin-bottom: 15px;
   font-weight: 800;
   font-size: 16px;
   cursor: pointer;
@@ -108,18 +111,14 @@ import AppHeader from "../components/AppHeader.vue";
   font-weight: 700;
 }
 
-.bg-shape {
+.bg {
   position: absolute;
-  right: 8%;
-  bottom: 6%;
-  width: 420px;
-  height: 420px;
-  background: linear-gradient(135deg, rgba(211, 90, 70, 0.28), rgba(211, 90, 70, 0.16));
-  filter: blur(18px);
-  opacity: 0.6;
-  transform: rotate(3deg);
-  border-radius: 32px;
+  right: 0;
+  bottom: 0;
+  width: 700px;
+  opacity: 0.9;
   z-index: 0;
+  pointer-events: none;
 }
 
 @media (max-width: 900px) {
