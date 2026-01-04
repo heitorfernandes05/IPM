@@ -186,9 +186,110 @@
                   <div class="hist-x">Occupancy rate ({{ periodLabel }})</div>
                 </div>
               </div>
-              <div class="stat-card">Estatística 3</div>
-              <div class="stat-card">Estatística 4</div>
-              <div class="stat-card">Estatística 5</div>
+              <div class="stat-card license-card">
+                <div class="stat-title">Licenses</div>
+                <div class="license-grid">
+                  <div class="license-left">
+                    <div class="license-donut" :style="{ background: licenseGradient }">
+                      <div class="license-hole">
+                        <div class="license-total">{{ licenseStats.total || "—" }}</div>
+                        <div class="license-sub">listings</div>
+                      </div>
+                    </div>
+                    <div class="license-legend">
+                      <div class="legend-item"><span class="legend-swatch licensed"></span>licensed</div>
+                      <div class="legend-item"><span class="legend-swatch unlicensed"></span>unlicensed</div>
+                      <div class="legend-item"><span class="legend-swatch exempt"></span>exempt</div>
+                      <div class="legend-item"><span class="legend-swatch pending"></span>pending</div>
+                    </div>
+                  </div>
+                  <div class="license-stats">
+                    <div class="license-highlight">
+                      {{ licensePerc.unlicensed.toFixed(1) }}%
+                      <div class="license-sub">unlicensed</div>
+                    </div>
+                    <div class="license-line">
+                      {{ licenseStats.licensed }} ({{ licensePerc.licensed.toFixed(1) }}%)
+                      <span class="license-sub">licensed</span>
+                    </div>
+                    <div class="license-line">
+                      {{ licenseStats.exempt }} ({{ licensePerc.exempt.toFixed(1) }}%)
+                      <span class="license-sub">exempt</span>
+                    </div>
+                    <div class="license-line">
+                      {{ licenseStats.pending }} ({{ licensePerc.pending.toFixed(1) }}%)
+                      <span class="license-sub">pending</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="stat-card short-card">
+                <div class="stat-title">Short-Term Rentals</div>
+                <div class="activity-grid">
+                  <div class="activity-text">
+                    By looking at the minimum nights setting for the listings, we can see if the market has
+                    shifted to longer-term stays. Was it to avoid regulations, or in response to changes
+                    in travel demands?
+                  </div>
+                  <div class="activity-metrics">
+                    <div class="metric-line highlight">
+                      {{ shortTermPerc.short.toFixed(1) }}% <span>short-term rentals</span>
+                    </div>
+                    <div class="metric-line">
+                      {{ shortTerm.shortCount }} ({{ shortTermPerc.short.toFixed(1) }}%)
+                      <span>short-term rentals</span>
+                    </div>
+                    <div class="metric-line">
+                      {{ shortTerm.longCount }} ({{ shortTermPerc.long.toFixed(1) }}%)
+                      <span>longer-term rentals</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="shortTerm.bins.length" class="histogram min-nights-hist">
+                  <div class="hist-y">Listings</div>
+                  <div class="hist-bars">
+                    <div v-for="(bin, idx) in shortTerm.bins" :key="idx" class="hist-bar">
+                      <div class="hist-fill" :style="{ height: bin.height + '%' }" :title="`${bin.count} listings`"></div>
+                      <div class="hist-label">{{ bin.label }}</div>
+                    </div>
+                  </div>
+                  <div class="hist-x">minimum nights</div>
+                </div>
+                <div v-else class="placeholder">No minimum nights data</div>
+              </div>
+              <div class="stat-card host-card">
+                <div class="stat-title">Listing per Host</div>
+                <div class="activity-grid">
+                  <div class="activity-text">
+                    Some Airbnb hosts have multiple listings. A host may list separate rooms in the same
+                    apartment, or multiple apartments or homes available in their entirety.
+                  </div>
+                  <div class="activity-metrics">
+                    <div class="metric-line highlight">
+                      {{ hostPerc.multi.toFixed(1) }}% <span>multi-listings</span>
+                    </div>
+                    <div class="metric-line">
+                      {{ hostStats.singleCount }} ({{ hostPerc.single.toFixed(1) }}%)
+                      <span>single listings</span>
+                    </div>
+                    <div class="metric-line">
+                      {{ hostStats.multiCount }} ({{ hostPerc.multi.toFixed(1) }}%)
+                      <span>multi-listings</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="hostStats.bins.length" class="histogram host-hist">
+                  <div class="hist-y">Listings</div>
+                  <div class="hist-bars">
+                    <div v-for="(bin, idx) in hostStats.bins" :key="idx" class="hist-bar">
+                      <div class="hist-fill" :style="{ height: bin.height + '%' }" :title="`${bin.count} listings`"></div>
+                      <div class="hist-label">{{ bin.label }}</div>
+                    </div>
+                  </div>
+                  <div class="hist-x">listings per host</div>
+                </div>
+                <div v-else class="placeholder">No host listings data</div>
+              </div>
             </div>
           </div>
 
@@ -311,6 +412,25 @@ const activity = ref({
   avgIncome: null,
   occBins: [],
 });
+const licenseStats = ref({
+  licensed: 0,
+  unlicensed: 0,
+  exempt: 0,
+  pending: 0,
+  total: 0,
+});
+const shortTerm = ref({
+  shortCount: 0,
+  longCount: 0,
+  total: 0,
+  bins: [],
+});
+const hostStats = ref({
+  singleCount: 0,
+  multiCount: 0,
+  total: 0,
+  bins: [],
+});
 const topHoods = ref([]);
 const temporalPoints = ref([]);
 
@@ -333,6 +453,56 @@ const roomTypePerc = computed(() => {
     private: ((rc.private || 0) * 100) / total,
     shared: ((rc.shared || 0) * 100) / total,
     hotel: ((rc.hotel || 0) * 100) / total,
+  };
+});
+
+const licensePerc = computed(() => {
+  const total = licenseStats.value.total || 0;
+  if (!total) {
+    return { licensed: 0, unlicensed: 0, exempt: 0, pending: 0 };
+  }
+  return {
+    licensed: (licenseStats.value.licensed * 100) / total,
+    unlicensed: (licenseStats.value.unlicensed * 100) / total,
+    exempt: (licenseStats.value.exempt * 100) / total,
+    pending: (licenseStats.value.pending * 100) / total,
+  };
+});
+
+const licenseGradient = computed(() => {
+  const total = licenseStats.value.total || 0;
+  if (!total) return "#c7d4dc";
+  const segments = [
+    { color: "#2b6d73", count: licenseStats.value.licensed },
+    { color: "#e65353", count: licenseStats.value.unlicensed },
+    { color: "#f4c542", count: licenseStats.value.exempt },
+    { color: "#5b7bb5", count: licenseStats.value.pending },
+  ];
+  let current = 0;
+  const parts = segments.map((seg) => {
+    const pct = (seg.count / total) * 100;
+    const start = current;
+    current += pct;
+    return `${seg.color} ${start}% ${current}%`;
+  });
+  return `conic-gradient(${parts.join(", ")})`;
+});
+
+const shortTermPerc = computed(() => {
+  const total = shortTerm.value.total || 0;
+  if (!total) return { short: 0, long: 0 };
+  return {
+    short: (shortTerm.value.shortCount * 100) / total,
+    long: (shortTerm.value.longCount * 100) / total,
+  };
+});
+
+const hostPerc = computed(() => {
+  const total = hostStats.value.total || 0;
+  if (!total) return { single: 0, multi: 0 };
+  return {
+    single: (hostStats.value.singleCount * 100) / total,
+    multi: (hostStats.value.multiCount * 100) / total,
   };
 });
 
@@ -422,6 +592,25 @@ async function load() {
     avgPrice: null,
     avgIncome: null,
     occBins: [],
+  };
+  licenseStats.value = {
+    licensed: 0,
+    unlicensed: 0,
+    exempt: 0,
+    pending: 0,
+    total: 0,
+  };
+  shortTerm.value = {
+    shortCount: 0,
+    longCount: 0,
+    total: 0,
+    bins: [],
+  };
+  hostStats.value = {
+    singleCount: 0,
+    multiCount: 0,
+    total: 0,
+    bins: [],
   };
   topHoods.value = [];
   temporalPoints.value = [];
@@ -530,6 +719,111 @@ async function load() {
       ...b,
       height: Math.max((b.count / maxCount) * 100, 2),
     }));
+
+    // License status breakdown
+    const licenseCounts = { licensed: 0, unlicensed: 0, exempt: 0, pending: 0 };
+    const minNightValues = [];
+    const hostCounts = [];
+    data.forEach((x) => {
+      const rawLicense = String(x.license ?? "").trim();
+      if (!rawLicense) {
+        licenseCounts.unlicensed += 1;
+      } else if (/exempt/i.test(rawLicense)) {
+        licenseCounts.exempt += 1;
+      } else if (/pending|awaiting|application/i.test(rawLicense)) {
+        licenseCounts.pending += 1;
+      } else {
+        licenseCounts.licensed += 1;
+      }
+
+      const minNights = Number(x.minimum_nights);
+      if (Number.isFinite(minNights) && minNights > 0) minNightValues.push(minNights);
+
+      const hostCount = Number(x.calculated_host_listings_count);
+      if (Number.isFinite(hostCount) && hostCount > 0) hostCounts.push(hostCount);
+    });
+
+    licenseStats.value = {
+      ...licenseCounts,
+      total:
+        licenseCounts.licensed +
+        licenseCounts.unlicensed +
+        licenseCounts.exempt +
+        licenseCounts.pending,
+    };
+
+    const shortCount = minNightValues.filter((n) => n < 30).length;
+    const longCount = minNightValues.filter((n) => n >= 30).length;
+    const nightBins = [
+      { label: "1", min: 1, max: 1 },
+      { label: "2", min: 2, max: 2 },
+      { label: "3", min: 3, max: 3 },
+      { label: "4", min: 4, max: 4 },
+      { label: "5", min: 5, max: 5 },
+      { label: "6-7", min: 6, max: 7 },
+      { label: "8-14", min: 8, max: 14 },
+      { label: "15-30", min: 15, max: 30 },
+      { label: "31-60", min: 31, max: 60 },
+      { label: "61+", min: 61, max: null },
+    ].map((b) => ({ ...b, count: 0 }));
+
+    minNightValues.forEach((val) => {
+      for (const bin of nightBins) {
+        if (bin.max === null && val >= bin.min) {
+          bin.count += 1;
+          return;
+        }
+        if (val >= bin.min && val <= bin.max) {
+          bin.count += 1;
+          return;
+        }
+      }
+    });
+
+    const nightMax = Math.max(...nightBins.map((b) => b.count), 1);
+    shortTerm.value = {
+      shortCount,
+      longCount,
+      total: shortCount + longCount,
+      bins: nightBins.map((b) => ({
+        ...b,
+        height: Math.max((b.count / nightMax) * 100, 2),
+      })),
+    };
+
+    const singleCount = hostCounts.filter((n) => n === 1).length;
+    const multiCount = hostCounts.filter((n) => n > 1).length;
+    const hostBins = [
+      { label: "1", min: 1, max: 1 },
+      { label: "2", min: 2, max: 2 },
+      { label: "3", min: 3, max: 3 },
+      { label: "4", min: 4, max: 4 },
+      { label: "5+", min: 5, max: null },
+    ].map((b) => ({ ...b, count: 0 }));
+
+    hostCounts.forEach((val) => {
+      for (const bin of hostBins) {
+        if (bin.max === null && val >= bin.min) {
+          bin.count += 1;
+          return;
+        }
+        if (val >= bin.min && val <= bin.max) {
+          bin.count += 1;
+          return;
+        }
+      }
+    });
+
+    const hostMax = Math.max(...hostBins.map((b) => b.count), 1);
+    hostStats.value = {
+      singleCount,
+      multiCount,
+      total: singleCount + multiCount,
+      bins: hostBins.map((b) => ({
+        ...b,
+        height: Math.max((b.count / hostMax) * 100, 2),
+      })),
+    };
 
     // Top 5 neighbourhoods by avg price/night
     const hoodMap = new Map();
@@ -814,11 +1108,12 @@ watch(
   background: #d7e6ec;
   border-radius: 14px;
   padding: 14px;
-  min-height: 280px;
+  min-height: 300px;
   color: #1b2d4b;
   font-weight: 800;
   box-shadow: 0 8px 18px rgba(16, 40, 73, 0.12);
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .activity-card {
@@ -1101,16 +1396,140 @@ watch(
   font-size: 12px;
 }
 
+.activity-metrics .metric-line.highlight {
+  font-size: 20px;
+}
+
+.license-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.license-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.license-donut {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: #c7d4dc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.license-hole {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: #f5f8fa;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+}
+
+.license-total {
+  font-size: 22px;
+  font-weight: 800;
+  color: #1b2d4b;
+}
+
+.license-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b2d4b;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch {
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  min-height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.legend-swatch.licensed { background: #2b6d73; }
+.legend-swatch.unlicensed { background: #e65353; }
+.legend-swatch.exempt { background: #f4c542; }
+.legend-swatch.pending { background: #5b7bb5; }
+
+.license-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 6px;
+}
+
+.license-highlight {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.license-line {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.license-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.min-nights-hist .hist-fill {
+  background: #7fb455;
+}
+
+.min-nights-hist .hist-bars,
+.host-hist .hist-bars {
+  padding-bottom: 2px;
+}
+
+.host-hist .hist-fill {
+  background: #c8924d;
+}
+
+.short-card .activity-metrics,
+.host-card .activity-metrics {
+  align-self: start;
+  justify-self: start;
+  margin-top: -6px;
+}
+
 .histogram {
   margin-top: 12px;
   background: #f5f8fa;
   border-radius: 14px;
-  padding: 10px 2px 2px;
+  padding: 12px 8px 8px;
   display: grid;
-  grid-template-columns: 36px 1fr;
+  grid-template-columns: 44px 1fr;
+  grid-template-rows: minmax(180px, 1fr) auto;
   gap: 4px;
   align-items: stretch;
-  min-height: 180px;
+  min-height: 240px;
+  height: 240px;
 }
 
 .hist-bar {
@@ -1119,18 +1538,22 @@ watch(
   align-items: center;
   justify-content: flex-end;
   height: 100%;
+  min-width: 18px;
 }
 
 .hist-bars {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: flex-end;
   height: 100%;
   overflow-x: auto;
+  padding: 0 10px 12px;
+  border-left: 2px solid rgba(27, 45, 75, 0.55);
+  border-bottom: 2px solid rgba(27, 45, 75, 0.55);
 }
 
 .hist-fill {
-  width: 60%;
+  width: 70%;
   background: #5a93cc;
   border-radius: 6px 6px 2px 2px;
   transition: opacity 120ms ease;
@@ -1217,6 +1640,17 @@ watch(
   }
   .filters {
     order: 2;
+  }
+  .license-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-panel {
+    max-height: none;
+  }
+  .stats-scroll {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
 }
 </style>
