@@ -366,11 +366,12 @@ onMounted(() => {
 }
 
 .picker {
-  background: rgba(195, 225, 233, 0.92);
+  background: rgba(195, 225, 233, 0.45);
+  backdrop-filter: blur(20px);
   border-radius: 16px;
   padding: 12px;
   width: 260px;
-  box-shadow: 0 18px 36px rgba(16, 40, 73, 0.25);
+  box-shadow: 0 18px 36px rgba(16, 40, 73, 0.25), inset 0 0 20px 10px rgba(255, 255, 255, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.8);
 }
 
@@ -387,7 +388,9 @@ onMounted(() => {
   padding: 10px 12px;
   border: none;
   border-radius: 12px;
-  background: rgba(115, 185, 197, 0.8);
+  background: rgba(99, 164, 175, 0.6);
+  box-shadow: inset 0 0 12px 4px rgba(255, 255, 255, 0.25), 0 0 4px rgba(16, 40, 73, 0.18);;
+  backdrop-filter: blur(10px);
   color: #13294a;
   font-weight: 700;
   cursor: pointer;
@@ -396,6 +399,6 @@ onMounted(() => {
 
 .picker-option:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 18px rgba(16, 40, 73, 0.18);
+  box-shadow:  inset 0 0 12px 4px rgba(255, 255, 255, 0.25),0 0 18px 6px rgba(16, 40, 73, 0.18);
 }
 </style>

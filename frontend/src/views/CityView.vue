@@ -47,6 +47,44 @@
         <aside class="filters">
           <h3>Filters</h3>
           <div class="filter-group">
+            <div class="filter-title">City</div>
+            <div class="quarter-picker">
+              <button class="chip wide selectable" @click="toggleCityOptions">
+                {{ cityTitle }}
+              </button>
+              <div v-if="showCityOptions" class="quarter-menu">
+                <button
+                  v-for="opt in cityOptions"
+                  :key="opt.value"
+                  class="quarter-option"
+                  @click="selectCity(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="filter-group">
+            <div class="filter-title">Analysis Time Window</div>
+            <div class="quarter-picker">
+              <button class="chip wide selectable" @click="toggleQuarterOptions">
+                <template v-if="currentQuarter === 'all'">All year</template>
+                <template v-else-if="currentQuarter">Quarter {{ currentQuarterLabel }}</template>
+                <template v-else>All year</template>
+              </button>
+              <div v-if="showQuarterOptions" class="quarter-menu">
+                <button
+                  v-for="opt in quarterOptions"
+                  :key="opt.value"
+                  class="quarter-option"
+                  @click="selectQuarter(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="filter-group">
             <div class="filter-title">Type of Graph</div>
             <label><input type="checkbox" checked /> Price/night</label>
             <label><input type="checkbox" /> Listings</label>
@@ -63,26 +101,6 @@
             <div class="filter-title">Price Range</div>
             <div class="chip">20€ - 200€</div>
             <div class="slider-placeholder"></div>
-          </div>
-          <div class="filter-group">
-            <div class="filter-title">Analysis Time Window</div>
-            <div class="quarter-picker">
-              <button class="chip wide selectable" @click="showQuarterOptions = !showQuarterOptions">
-                <template v-if="currentQuarter === 'all'">All year</template>
-                <template v-else-if="currentQuarter">Quarter {{ currentQuarterLabel }}</template>
-                <template v-else>All year</template>
-              </button>
-              <div v-if="showQuarterOptions" class="quarter-menu">
-                <button
-                  v-for="opt in quarterOptions"
-                  :key="opt.value"
-                  class="quarter-option"
-                  @click="selectQuarter(opt.value)"
-                >
-                  {{ opt.label }}
-                </button>
-              </div>
-            </div>
           </div>
           <button class="apply-btn" disabled>Apply Options</button>
         </aside>
@@ -291,10 +309,12 @@ import competitiveIcon from "../assets/competitive.svg";
 import homeIcon from "../assets/home.svg";
 import markIcon from "../assets/mark.svg";
 import { useRoute, useRouter } from "vue-router";
+import { useCitiesStore } from "../store/store";
 
 const props = defineProps({ city: String });
 const route = useRoute();
 const router = useRouter();
+const store = useCitiesStore();
 
 const loading = ref(false);
 const error = ref("");
@@ -314,9 +334,14 @@ const activity = ref({
 const topHoods = ref([]);
 const temporalPoints = ref([]);
 
-const cityTitle = computed(() =>
-  props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
-);
+const cityTitle = computed(() => {
+  const slug = normalizeCity(props.city || "");
+  if (slug) {
+    const match = store.cityStatsList.find((c) => normalizeCity(c.city) === slug);
+    if (match?.city) return capitalizeFirst(match.city);
+  }
+  return props.city ? capitalizeFirst(props.city) : "City";
+});
 
 const totalRooms = computed(() => {
   const rc = stats.value.roomCounts;
@@ -380,6 +405,28 @@ const svgPoints = computed(() => {
 
 const polylinePoints = computed(() => svgPoints.value.map((p) => `${p.x},${p.y}`).join(" "));
 
+function normalizeCity(name) {
+  return name ? name.toLowerCase().replace(/\s+/g, "") : "";
+}
+
+function capitalizeFirst(value) {
+  if (!value) return "";
+  const str = String(value);
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+const cityOptions = computed(() => {
+  const map = new Map();
+  store.cityStatsList.forEach((c) => {
+    const slug = normalizeCity(c.city || "");
+    if (!slug || map.has(slug)) return;
+    const label = c.city ? c.city.charAt(0).toUpperCase() + c.city.slice(1) : "Unknown";
+    map.set(slug, { label, value: slug });
+  });
+  return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+});
+
+const showCityOptions = ref(false);
 const showQuarterOptions = ref(false);
 const quarterOptions = [
   { label: "Quarter 1", value: "q1" },
@@ -388,6 +435,16 @@ const quarterOptions = [
   { label: "All year", value: "all" },
 ];
 
+const toggleCityOptions = () => {
+  showCityOptions.value = !showCityOptions.value;
+  if (showCityOptions.value) showQuarterOptions.value = false;
+};
+
+const toggleQuarterOptions = () => {
+  showQuarterOptions.value = !showQuarterOptions.value;
+  if (showQuarterOptions.value) showCityOptions.value = false;
+};
+
 const goAnomalies = () => {
   router.push(`/city/${props.city}/anomalies`);
 };
@@ -395,6 +452,13 @@ const goAnomalies = () => {
 const goTemporal = () => {
   router.push(`/city/${props.city}/temporal`);
 };
+
+function selectCity(value) {
+  if (!value) return;
+  const query = { ...route.query };
+  router.push({ path: `/city/${value}`, query });
+  showCityOptions.value = false;
+}
 
 function selectQuarter(value) {
   const query = { ...route.query };
@@ -576,10 +640,18 @@ async function load() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  store.loadCityStats().catch((e) => {
+    console.error("Erro ao carregar city stats", e);
+  });
+});
 watch(
   () => props.city,
-  () => load()
+  () => {
+    showCityOptions.value = false;
+    load();
+  }
 );
 
 watch(
@@ -714,6 +786,7 @@ watch(
   background: #e1f0f2;
   border-radius: 12px;
   font-weight: 700;
+  color: #1b2d4b;
 }
 
 .chip.wide {
@@ -741,19 +814,24 @@ watch(
   position: absolute;
   top: 44px;
   left: 0;
-  background: #d7e6ec;
+  background: rgba(195, 225, 233, 0.45);
+  backdrop-filter: blur(20px);
   border-radius: 12px;
-  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.18);
-  min-width: 160px;
+  box-shadow: 0 18px 36px rgba(16, 40, 73, 0.25), inset 0 0 20px 10px rgba(255, 255, 255, 0.31);
+  width: auto;
   z-index: 5;
   padding: 6px;
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .quarter-option {
   display: block;
-  width: 100%;
+  width: 160px;
   text-align: left;
-  background: rgba(115, 185, 197, 0.8);
+  background: rgba(99, 164, 175, 0.6);
+  box-shadow: inset 0 0 12px 4px rgba(255, 255, 255, 0.25), 0 0 4px 1px rgba(16, 40, 73, 0.18);;
+  backdrop-filter: blur(10px);
   border: none;
   border-radius: 10px;
   padding: 8px 10px;

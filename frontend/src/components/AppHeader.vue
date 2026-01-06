@@ -48,6 +48,7 @@
 .nav a.router-link-active {
   background: rgba(255, 255, 255, 0.14);
   opacity: 1;
+  box-shadow: inset 0 0 5px 5px rgba(255, 255, 255, 0.13), 0 0 12px 4px rgba(68, 67, 67, 0.2);
 }
 
 .nav a:hover {
