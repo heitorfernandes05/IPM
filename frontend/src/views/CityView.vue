@@ -671,10 +671,11 @@ watch(
 .page {
   min-height: 100vh;
   background: #f6fbfb;
+  overflow-x: hidden;
 }
 
 .container {
-  max-width: 1200px;
+  max-width: 100%;
   margin: 0 auto;
   padding: 28px 24px 48px;
 }
@@ -875,14 +876,14 @@ watch(
 }
 
 .stats-panel {
-  max-height: 500px;
+  max-height: 100%;
 }
 
 .stats-scroll {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 400px;
+  max-height: 60vh;
   overflow-y: auto;
   padding-right: 8px;
   border-radius: 14px;
