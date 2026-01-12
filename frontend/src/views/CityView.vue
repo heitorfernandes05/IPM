@@ -111,24 +111,6 @@
                 @input="syncMaxPrice"
               />
             </div>
-          </div>
-          <div class="filter-group">
-            <div class="filter-title">Neighbourhoods</div>
-            <div class="chip selectable" @click="clearNeighbourhoods">
-              <span v-if="!draftFilters.neighbourhoods.length">All neighbourhoods</span>
-              <span v-else>Clear selection ({{ draftFilters.neighbourhoods.length }})</span>
-            </div>
-            <div class="neighbourhood-list">
-              <label
-                v-for="opt in neighbourhoodOptions"
-                :key="opt.value"
-                class="neighbourhood-item"
-              >
-                <input type="checkbox" :value="opt.value" v-model="draftFilters.neighbourhoods" />
-                <span>{{ opt.label }}</span>
-              </label>
-              <div v-if="!neighbourhoodOptions.length" class="neighbourhood-empty">No neighbourhood data</div>
-            </div>
             <div class="filter-hint">Select one or more neighbourhoods, or leave empty for all.</div>
           </div>
           <button class="apply-btn" :disabled="!hasPendingFilters" @click="applyFilters">
@@ -311,13 +293,7 @@
           </div>
 
           <div class="panel top-hoods-panel">
-            <div class="panel-header with-btn">
-              <span>Top 5 neighbourhoods</span>
-              <div>
-                <button class="view-btn panel-view" @click="goTopNeighbourhoods">View</button>
-                <button class="view-btn panel-view" @click="exportPdf('top-hoods')">Export (PDF)</button>
-              </div>
-            </div>
+            <div class="panel-header">Top 5 neighbourhoods</div>
             <div v-if="topHoods.length" class="top-hoods">
               <VChart ref="topHoodsChartRef" class="chart" :option="topHoodsOption" autoresize />
             </div>
@@ -354,7 +330,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch, computed, nextTick, reactive } from "vue";
+import { onMounted, ref, watch, computed, nextTick } from "vue";
 import { use } from "echarts/core";
 import { BarChart, LineChart, PieChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, TitleComponent } from "echarts/components";
@@ -433,26 +409,17 @@ const mapLayer = ref(null);
 const modalMapInstance = ref(null);
 const modalMapLayer = ref(null);
 const mapModalOpen = ref(false);
-const roomChartRef = ref(null);
-const occHistRef = ref(null);
-const licenseChartRef = ref(null);
-const minNightsChartRef = ref(null);
-const hostHistChartRef = ref(null);
-const temporalChartRef = ref(null);
-const topHoodsChartRef = ref(null);
 const rawListings = ref([]);
 const priceLimits = ref({ min: 0, max: 0 });
 const draftFilters = ref({
   roomTypes: { entire: true, private: true, shared: true, hotel: true },
   minPrice: 0,
   maxPrice: 0,
-  neighbourhoods: [],
 });
 const appliedFilters = ref({
   roomTypes: { entire: true, private: true, shared: true, hotel: true },
   minPrice: 0,
   maxPrice: 0,
-  neighbourhoods: [],
 });
 const lastCity = ref("");
 
@@ -542,17 +509,7 @@ const hasPendingFilters = computed(() => {
     d.roomTypes.private !== a.roomTypes.private ||
     d.roomTypes.shared !== a.roomTypes.shared ||
     d.roomTypes.hotel !== a.roomTypes.hotel;
-  const hoodsDraft = [...(d.neighbourhoods || [])].map((h) => h.toLowerCase()).sort();
-  const hoodsApplied = [...(a.neighbourhoods || [])].map((h) => h.toLowerCase()).sort();
-  const hoodsChanged =
-    hoodsDraft.length !== hoodsApplied.length ||
-    hoodsDraft.some((h, idx) => h !== hoodsApplied[idx]);
-  return (
-    typesChanged ||
-    d.minPrice !== a.minPrice ||
-    d.maxPrice !== a.maxPrice ||
-    hoodsChanged
-  );
+  return typesChanged || d.minPrice !== a.minPrice || d.maxPrice !== a.maxPrice;
 });
 
 const formattedPriceRange = computed(() => {
@@ -886,7 +843,6 @@ function cloneFilters(source) {
     roomTypes: { ...source.roomTypes },
     minPrice: source.minPrice,
     maxPrice: source.maxPrice,
-    neighbourhoods: [...(source.neighbourhoods || [])],
   };
 }
 
@@ -899,26 +855,18 @@ function clampFilters(filters, limits) {
     roomTypes: { ...filters.roomTypes },
     minPrice: Math.min(clampedMin, clampedMax),
     maxPrice: Math.max(clampedMin, clampedMax),
-    neighbourhoods: [...(filters.neighbourhoods || [])],
   };
 }
 
 function applyFiltersToRows(rows, filters) {
   const min = filters.minPrice;
   const max = filters.maxPrice;
-  const hoodSet = new Set((filters.neighbourhoods || []).map((h) => h.toLowerCase()));
-  const hasHoods = hoodSet.size > 0;
   return (rows || []).filter((x) => {
     const typeKey = normalizeRoomType(x.room_type);
     if (!filters.roomTypes[typeKey]) return false;
     const price = parsePrice(x.price);
     if (!Number.isFinite(price)) return false;
-    if (price < min || price > max) return false;
-    if (hasHoods) {
-      const hood = String(x.neighbourhood_cleansed || x.neighbourhood || "").toLowerCase();
-      if (!hoodSet.has(hood)) return false;
-    }
-    return true;
+    return price >= min && price <= max;
   });
 }
 
@@ -932,10 +880,6 @@ function syncMaxPrice() {
   if (draftFilters.value.maxPrice < draftFilters.value.minPrice) {
     draftFilters.value.minPrice = draftFilters.value.maxPrice;
   }
-}
-
-function clearNeighbourhoods() {
-  draftFilters.value.neighbourhoods = [];
 }
 
 function applyFilters() {
@@ -1226,32 +1170,7 @@ function buildRoomTypesParam(filters) {
 }
 
 const goTemporal = () => {
-  const query = { ...route.query };
-
-  const rooms = buildRoomTypesParam(appliedFilters.value.roomTypes);
-  if (rooms) {
-    query.rooms = rooms;
-  } else {
-    delete query.rooms;
-  }
-
-  const { minPrice, maxPrice } = appliedFilters.value;
-  if (minPrice > priceLimits.value.min) {
-    query.pmin = String(minPrice);
-  } else {
-    delete query.pmin;
-  }
-  if (maxPrice < priceLimits.value.max) {
-    query.pmax = String(maxPrice);
-  } else {
-    delete query.pmax;
-  }
-
-  router.push({ path: `/city/${props.city}/temporal`, query });
-};
-
-const goTopNeighbourhoods = () => {
-  router.push(`/city/${props.city}/top-neighbourhoods`);
+  router.push(`/city/${props.city}/temporal`);
 };
 
 const getChartInstance = (chartRef) => {
@@ -1523,14 +1442,14 @@ async function load() {
     params.set("city", props.city);
     const quarter = route.query.quarter;
     if (quarter && quarter !== "all") {
-      params.set("quarter", quarter); // send as-is
+      params.set("quarter", quarter);
     }
     const data = await apiGet(`/listings?${params.toString()}`);
     rawListings.value = data;
     const pricesAll = data
       .map((x) => parsePrice(x.price))
       .filter((n) => Number.isFinite(n) && n > 0);
-    const minPrice = 0;
+    const minPrice = pricesAll.length ? Math.floor(Math.min(...pricesAll)) : 0;
     const maxPrice = pricesAll.length ? Math.ceil(Math.max(...pricesAll)) : 0;
     priceLimits.value = { min: minPrice, max: maxPrice };
 
@@ -1539,7 +1458,6 @@ async function load() {
         roomTypes: { entire: true, private: true, shared: true, hotel: true },
         minPrice,
         maxPrice,
-        neighbourhoods: [],
       };
       draftFilters.value = cloneFilters(base);
       appliedFilters.value = cloneFilters(base);
@@ -2303,75 +2221,42 @@ watch(
   margin-top: 12px;
 }
 
-.price-range {
-  padding: 4px 0;
+@media (max-width: 1200px) {
+  .panels {
+    grid-template-columns: repeat(2, minmax(240px, 1fr));
+    grid-template-areas:
+      "stats stats"
+      "temporal top"
+      "map map";
+  }
 }
-.price-range-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.price-range-value {
-  font-weight: 800;
-  color: #1b2d4b;
-  font-size: 14px;
-}
-.price-slider {
-  position: relative;
-  height: 24px;
-  margin-top: 2px;
-}
-.price-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 8px;
-  border-radius: 10px;
-  background: #b6d3da;
-}
-.price-fill {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 8px;
-  border-radius: 10px;
-  background: #1f8a93;
-}
-.price-thumb {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 24px;
-  background: none;
-  pointer-events: none;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.price-thumb::-webkit-slider-thumb {
-  pointer-events: all;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #1f8a93;
-  border: 2px solid #f7fbff;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
-  -webkit-appearance: none;
-  appearance: none;
-}
-.price-thumb::-moz-range-thumb {
-  pointer-events: all;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #1f8a93;
-  border: 2px solid #f7fbff;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
-  transform: translate(-50%, -50%);
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .filters {
+    order: 2;
+  }
+  .license-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-panel {
+    max-height: none;
+  }
+  .stats-scroll {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+  .panels {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "stats"
+      "temporal"
+      "top"
+      "map";
+  }
 }
 .panel-header.with-btn > div {
   display: flex;

@@ -21,7 +21,7 @@
         </section>
 
         <aside class="options-card">
-          <h3>Options</h3>
+          <h3>Filters</h3>
           <div class="opt-row">
             <div class="opt-group">
               <div class="opt-title">Type of Property</div>
@@ -102,11 +102,11 @@ const error = ref("");
 const graphType = ref("occupancy");
 const rawListings = ref([]);
 
-const metricLabelLower = computed(() => {
-  if (graphType.value === "price") return "average price per night";
-  if (graphType.value === "reviews") return "reviews per month";
-  return "occupancy rate";
-});
+const cityTitle = computed(() => formatCityName(props.city));
+
+const priceMinLimit = 0;
+const priceMaxLimit = 1000;
+const priceStep = 10;
 
 const cityTitle = computed(() => formatCityName(props.city));
 
@@ -530,7 +530,7 @@ watch(
 }
 
 .options-card {
-  background: #c8d8e0;
+  background: #b7d6d8;
   border-radius: 18px;
   padding: 18px 16px;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
@@ -559,11 +559,9 @@ watch(
 }
 
 .opt-group label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  line-height: 1.4;
+  display: block;
+  margin: 4px 0;
+  font-weight: 600;
 }
 
 .opt-group input[type="checkbox"] {
