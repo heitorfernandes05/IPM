@@ -27,7 +27,7 @@
 
       <div class="content">
         <section class="chart-card">
-          <VChart v-if="chartReady" class="chart" :option="chartOption" autoresize />
+          <VChart ref="chartRef" v-if="chartReady" class="chart" :option="chartOption" autoresize />
           <div v-else class="placeholder">
             <span v-if="selectedCities.length === 0">
               Select cities to compare.
@@ -130,6 +130,9 @@
 
       <div class="actions">
         <button class="nav-btn" @click="goBack">&larr; Back to city overview</button>
+        <button class="nav-btn" @click="generateReport">
+          Generate report (PDF)
+        </button>
       </div>
 
       <p v-if="error" class="err">{{ error }}</p>
@@ -138,7 +141,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch, nextTick } from "vue";
 import { use } from "echarts/core";
 import { BarChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
@@ -156,6 +159,7 @@ const props = defineProps({ city: String });
 const route = useRoute();
 const router = useRouter();
 const store = useCitiesStore();
+const chartRef = ref(null);
 
 const compareLimit = 5;
 const priceMinLimit = 0;
@@ -494,6 +498,49 @@ const goBack = () => {
     router.push("/");
   }
 };
+
+const getChartInstance = () => {
+  const comp = chartRef.value;
+  return comp?.getInstance?.() || comp?.getEchartsInstance?.() || comp?.chart || null;
+};
+
+async function generateReport() {
+  await nextTick();
+  const inst = getChartInstance();
+  if (!inst) {
+    alert("Chart is not available to export right now. Try again after it loads.");
+    return;
+  }
+
+  const dataUrl = inst.getDataURL({ pixelRatio: 3, backgroundColor: "#ffffff" });
+  if (!dataUrl) {
+    alert("Could not render chart for export.");
+    return;
+  }
+
+  const title = `City Comparison - ${metric.value}`;
+  const popup = window.open("", "_blank", "width=1000,height=800");
+  if (!popup) {
+    alert("Please allow pop-ups to export the PDF.");
+    return;
+  }
+
+  popup.document.write(`
+    <html>
+      <head><title>${title}</title></head>
+      <body style="margin:0;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#f3f6fa;font-family:Arial,sans-serif;color:#1b2d4b;">
+        <h2 style="margin:0 0 8px;">${title}</h2>
+        <img src="${dataUrl}" style="max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 10px 28px rgba(16,40,73,0.18);" />
+        <script>
+          window.onload = function() {
+            setTimeout(function() { window.print(); }, 250);
+          };
+        <\/script>
+      </body>
+    </html>
+  `);
+  popup.document.close();
+}
 
 watch(
   [() => route.query.cities, () => props.city, () => cityOptions.value.length],
@@ -905,6 +952,9 @@ onMounted(() => {
 
 .actions {
   margin-top: 24px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .nav-btn {
@@ -916,6 +966,10 @@ onMounted(() => {
   padding: 12px 18px;
   cursor: pointer;
   box-shadow: 0 12px 22px rgba(40, 132, 139, 0.35);
+}
+
+.nav-btn.secondary {
+  background: #1b2d4b;
 }
 
 .err {

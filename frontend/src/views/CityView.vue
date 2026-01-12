@@ -111,6 +111,7 @@
                 @input="syncMaxPrice"
               />
             </div>
+            <div class="filter-hint">Select one or more neighbourhoods, or leave empty for all.</div>
           </div>
           <button class="apply-btn" :disabled="!hasPendingFilters" @click="applyFilters">
             Apply Filters
@@ -122,10 +123,18 @@
             <div class="panel-header">Statistics</div>
             <div class="stats-scroll">
               <div class="stat-card">
-                <div class="stat-title">Room type</div>
+                <div class="stat-title">
+                  <span>Room type</span>
+                  <button class="view-btn panel-view" @click="exportPdf('room-type')">Export (PDF)</button>
+                </div>
                 <div class="room-grid">
                   <div class="room-bars">
-                    <VChart class="chart room-chart" :option="roomTypeOption" autoresize />
+                    <VChart
+                      ref="roomChartRef"
+                      class="chart room-chart"
+                      :option="roomTypeOption"
+                      autoresize
+                    />
                   </div>
                   <div class="room-stats">
                     <div class="room-line">
@@ -148,7 +157,10 @@
                 </div>
               </div>
               <div class="stat-card activity-card">
-                <div class="stat-title">Activity</div>
+                <div class="stat-title">
+                  <span>Activity</span>
+                  <button class="view-btn panel-view" @click="exportPdf('activity')">Export (PDF)</button>
+                </div>
                 <div class="activity-grid">
                   <div class="activity-text">
                     The minimum stay, price and number of reviews have been used to estimate the number
@@ -162,16 +174,19 @@
                   </div>
                 </div>
                 <div v-if="activity.occBins.length" class="histogram">
-                  <VChart class="chart" :option="occHistOption" autoresize />
+                  <VChart ref="occHistRef" class="chart" :option="occHistOption" autoresize />
                 </div>
                 <div v-else class="placeholder">No occupancy data</div>
               </div>
               <div class="stat-card license-card">
-                <div class="stat-title">Licenses</div>
+                <div class="stat-title">
+                  <span>Licenses</span>
+                  <button class="view-btn panel-view" @click="exportPdf('licenses')">Export (PDF)</button>
+                </div>
                 <div class="license-grid">
                   <div class="license-left">
                     <div class="license-chart">
-                      <VChart class="chart" :option="licenseOption" autoresize />
+                      <VChart ref="licenseChartRef" class="chart" :option="licenseOption" autoresize />
                     </div>
                     <div class="license-legend">
                       <div class="legend-item"><span class="legend-swatch licensed"></span>licensed</div>
@@ -201,7 +216,10 @@
                 </div>
               </div>
               <div class="stat-card short-card">
-                <div class="stat-title">Short-Term Rentals</div>
+                <div class="stat-title">
+                  <span>Short-Term Rentals</span>
+                  <button class="view-btn panel-view" @click="exportPdf('short-term')">Export (PDF)</button>
+                </div>
                 <div class="activity-grid">
                   <div class="activity-text">
                     By looking at the minimum nights setting for the listings, we can see if the market has
@@ -220,12 +238,15 @@
                   </div>
                 </div>
                 <div v-if="shortTerm.bins.length" class="histogram min-nights-hist">
-                  <VChart class="chart" :option="minNightsOption" autoresize />
+                  <VChart ref="minNightsChartRef" class="chart" :option="minNightsOption" autoresize />
                 </div>
                 <div v-else class="placeholder">No minimum nights data</div>
               </div>
               <div class="stat-card host-card">
-                <div class="stat-title">Listing per Host</div>
+                <div class="stat-title">
+                  <span>Listing per Host</span>
+                  <button class="view-btn panel-view" @click="exportPdf('listing-per-host')">Export (PDF)</button>
+                </div>
                 <div class="activity-grid">
                   <div class="activity-text">
                     Some Airbnb hosts have multiple listings. A host may list separate rooms in the same
@@ -246,7 +267,7 @@
                   </div>
                 </div>
                 <div v-if="hostStats.bins.length" class="histogram host-hist">
-                  <VChart class="chart" :option="hostHistOption" autoresize />
+                  <VChart ref="hostHistChartRef" class="chart" :option="hostHistOption" autoresize />
                 </div>
                 <div v-else class="placeholder">No host listings data</div>
               </div>
@@ -256,10 +277,14 @@
           <div class="panel temporal-panel">
             <div class="panel-header with-btn">
               <span>Temporal Analysis</span>
-              <button class="view-btn panel-view" @click="goTemporal">View</button>
+              <div>
+                <button class="view-btn panel-view" @click="goTemporal">View</button>
+                <button class="view-btn panel-view" @click="exportPdf('temporal')">Export (PDF)</button>
+              </div>
             </div>
             <VChart
               v-if="temporalPoints.length"
+              ref="temporalChartRef"
               class="chart temporal-chart"
               :option="temporalOption"
               autoresize
@@ -270,7 +295,7 @@
           <div class="panel top-hoods-panel">
             <div class="panel-header">Top 5 neighbourhoods</div>
             <div v-if="topHoods.length" class="top-hoods">
-              <VChart class="chart" :option="topHoodsOption" autoresize />
+              <VChart ref="topHoodsChartRef" class="chart" :option="topHoodsOption" autoresize />
             </div>
             <div v-else class="placeholder">falta adicionar gráfico</div>
           </div>
@@ -1099,6 +1124,19 @@ const cityOptions = computed(() => {
   return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
 });
 
+const neighbourhoodOptions = computed(() => {
+  const map = new Map();
+  (rawListings.value || []).forEach((x) => {
+    const raw = x.neighbourhood_cleansed || x.neighbourhood;
+    if (!raw) return;
+    const val = String(raw).toLowerCase();
+    if (!map.has(val)) {
+      map.set(val, { value: val, label: String(raw) });
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+});
+
 const showCityOptions = ref(false);
 const showQuarterOptions = ref(false);
 const quarterOptions = [
@@ -1122,9 +1160,79 @@ const goAnomalies = () => {
   router.push(`/city/${props.city}/anomalies`);
 };
 
+function buildRoomTypesParam(filters) {
+  const selected = [];
+  if (filters.entire) selected.push("entire");
+  if (filters.shared) selected.push("shared");
+  if (filters.private) selected.push("private");
+  if (filters.hotel) selected.push("hotel");
+  return selected.join(",");
+}
+
 const goTemporal = () => {
   router.push(`/city/${props.city}/temporal`);
 };
+
+const getChartInstance = (chartRef) => {
+  const comp = chartRef?.value;
+  return (
+    comp?.getInstance?.() ||
+    comp?.getEchartsInstance?.() ||
+    comp?.chart ||
+    null
+  );
+};
+
+const chartRefsMap = {
+  "room-type": { ref: roomChartRef, title: "Room type distribution" },
+  activity: { ref: occHistRef, title: "Occupancy histogram" },
+  licenses: { ref: licenseChartRef, title: "Licenses" },
+  "short-term": { ref: minNightsChartRef, title: "Minimum nights" },
+  "listing-per-host": { ref: hostHistChartRef, title: "Listings per host" },
+  temporal: { ref: temporalChartRef, title: "Temporal analysis" },
+  "top-hoods": { ref: topHoodsChartRef, title: "Top neighbourhoods" },
+};
+
+async function exportPdf(section) {
+  const entry = chartRefsMap[section];
+  const chartRef = entry?.ref;
+
+  await nextTick();
+  const inst = getChartInstance(chartRef);
+  if (!inst) {
+    alert("Chart is not available to export right now. Try again after it finishes loading.");
+    return;
+  }
+
+  const dataUrl = inst.getDataURL({ pixelRatio: 3, backgroundColor: "#ffffff" });
+  if (!dataUrl) {
+    alert("Could not render chart for export.");
+    return;
+  }
+
+  const title = entry.title || "Chart";
+  const popup = window.open("", "_blank", "width=1000,height=800");
+  if (!popup) {
+    alert("Please allow pop-ups to export the PDF.");
+    return;
+  }
+
+  popup.document.write(`
+    <html>
+      <head><title>${title}</title></head>
+      <body style="margin:0;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#f3f6fa;font-family:Arial,sans-serif;color:#1b2d4b;">
+        <h2 style="margin:0 0 8px;">${title}</h2>
+        <img src="${dataUrl}" style="max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 10px 28px rgba(16,40,73,0.18);" />
+        <script>
+          window.onload = function() {
+            setTimeout(function() { window.print(); }, 250);
+          };
+        <\/script>
+      </body>
+    </html>
+  `);
+  popup.document.close();
+}
 
 function selectCity(value) {
   if (!value) return;
@@ -1541,6 +1649,41 @@ watch(
   margin: 4px 0;
 }
 
+.neighbourhood-list {
+  background: #dfe9ed;
+  border-radius: 12px;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.neighbourhood-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.neighbourhood-item input[type="checkbox"] {
+  accent-color: #28848b;
+}
+
+.neighbourhood-empty {
+  text-align: center;
+  color: #38506b;
+  font-weight: 600;
+}
+
+.filter-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #38506b;
+  font-weight: 600;
+}
+
 .chip {
   display: inline-flex;
   padding: 8px 10px;
@@ -1748,6 +1891,9 @@ watch(
 .stat-title {
   font-size: 18px;
   margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .top-hoods {
@@ -2111,5 +2257,9 @@ watch(
       "top"
       "map";
   }
+}
+.panel-header.with-btn > div {
+  display: flex;
+  gap: 8px;
 }
 </style>

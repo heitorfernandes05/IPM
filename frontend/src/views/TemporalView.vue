@@ -10,7 +10,13 @@
 
       <div class="content">
         <section class="chart-card">
-          <VChart v-if="points.length" class="chart" :option="temporalOption" autoresize />
+          <VChart
+            v-if="points.length"
+            ref="chartRef"
+            class="chart"
+            :option="temporalOption"
+            autoresize
+          />
           <div v-else class="placeholder">Loading temporal data…</div>
         </section>
 
@@ -26,40 +32,31 @@
             </div>
             <div class="opt-group">
               <div class="opt-title">Type of Graph</div>
-              <label><input type="checkbox" checked /> Price/night</label>
-              <label><input type="checkbox" /> Reviews per month</label>
-              <label><input type="checkbox" /> Occupancy</label>
+              <label><input type="radio" value="price" v-model="graphType" /> Price/night</label>
+              <label><input type="radio" value="reviews" v-model="graphType" /> Reviews per month</label>
+              <label><input type="radio" value="occupancy" v-model="graphType" /> Occupancy</label>
             </div>
           </div>
           <div class="divider"></div>
           <div class="opt-group">
             <div class="opt-title">Price Range</div>
-            <div class="price-range">
-              <div class="price-chip">{{ normalizedPriceRange.min }}€ - {{ normalizedPriceRange.max }}€</div>
-              <div class="price-slider">
-                <div class="price-track"></div>
-                <div class="price-fill" :style="priceFillStyle"></div>
-                <input
-                  v-model.number="priceRange.min"
-                  class="price-thumb min"
-                  type="range"
-                  :min="priceMinLimit"
-                  :max="priceMaxLimit"
-                  :step="priceStep"
-                  aria-label="Minimum price"
-                  @input="handleMinInput"
-                />
-                <input
-                  v-model.number="priceRange.max"
-                  class="price-thumb max"
-                  type="range"
-                  :min="priceMinLimit"
-                  :max="priceMaxLimit"
-                  :step="priceStep"
-                  aria-label="Maximum price"
-                  @input="handleMaxInput"
-                />
-              </div>
+            <div class="chip">{{ formattedPriceRange }}</div>
+            <div class="range-dual">
+              <div class="range-track" :style="priceTrackStyle"></div>
+              <input
+                type="range"
+                :min="priceLimits.min"
+                :max="priceLimits.max"
+                v-model.lazy.number="draftFilters.minPrice"
+                @input="syncMinPrice"
+              />
+              <input
+                type="range"
+                :min="priceLimits.min"
+                :max="priceLimits.max"
+                v-model.lazy.number="draftFilters.maxPrice"
+                @input="syncMaxPrice"
+              />
             </div>
           </div>
           <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Options</button>
@@ -82,7 +79,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed, reactive, watch } from "vue";
+import { onMounted, ref, computed, reactive, watch, nextTick } from "vue";
 import { use } from "echarts/core";
 import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
@@ -99,9 +96,11 @@ const props = defineProps({ city: String });
 const router = useRouter();
 const route = useRoute();
 
+const chartRef = ref(null);
 const points = ref([]);
 const error = ref("");
 const graphType = ref("occupancy");
+const rawListings = ref([]);
 
 const cityTitle = computed(() => formatCityName(props.city));
 
@@ -109,11 +108,7 @@ const priceMinLimit = 0;
 const priceMaxLimit = 1000;
 const priceStep = 10;
 
-const occupancyRate = (value) => {
-  const v = Number(value);
-  if (!Number.isFinite(v) || v < 0) return Number.NaN;
-  return (v / 365) * 100;
-};
+const cityTitle = computed(() => formatCityName(props.city));
 
 const propertyFilters = reactive({
   entire: true,
@@ -122,9 +117,14 @@ const propertyFilters = reactive({
   hotel: true,
 });
 
-const priceRange = reactive({
-  min: priceMinLimit,
-  max: priceMaxLimit,
+const priceLimits = ref({ min: 0, max: 1000 });
+const draftFilters = ref({
+  minPrice: 0,
+  maxPrice: 1000,
+});
+const appliedFilters = ref({
+  minPrice: 0,
+  maxPrice: 1000,
 });
 
 const anyPropertySelected = computed(
@@ -135,15 +135,34 @@ const anyPropertySelected = computed(
     propertyFilters.hotel
 );
 
-const normalizedPriceRange = computed(() => {
-  const minRaw = Number(priceRange.min);
-  const maxRaw = Number(priceRange.max);
-  const minValue = Number.isFinite(minRaw) ? minRaw : priceMinLimit;
-  const maxValue = Number.isFinite(maxRaw) ? maxRaw : priceMaxLimit;
-  const min = Math.max(priceMinLimit, Math.min(minValue, maxValue));
-  const max = Math.min(priceMaxLimit, Math.max(minValue, maxValue));
-  return { min, max };
+const formattedPriceRange = computed(() => {
+  const min = Math.round(draftFilters.value.minPrice);
+  const max = Math.round(draftFilters.value.maxPrice);
+  return `${min}€ - ${max}€`;
 });
+
+const priceTrackStyle = computed(() => {
+  const min = priceLimits.value.min;
+  const max = priceLimits.value.max;
+  const span = max - min || 1;
+  const start = ((draftFilters.value.minPrice - min) / span) * 100;
+  const end = ((draftFilters.value.maxPrice - min) / span) * 100;
+  return {
+    background: `linear-gradient(90deg, #d0dbe3 ${start}%, #2c8a8d ${start}%, #2c8a8d ${end}%, #d0dbe3 ${end}%)`,
+  };
+});
+
+function syncMinPrice() {
+  if (draftFilters.value.minPrice > draftFilters.value.maxPrice) {
+    draftFilters.value.maxPrice = draftFilters.value.minPrice;
+  }
+}
+
+function syncMaxPrice() {
+  if (draftFilters.value.maxPrice < draftFilters.value.minPrice) {
+    draftFilters.value.minPrice = draftFilters.value.maxPrice;
+  }
+}
 
 const QUARTER_ORDER = ["q1", "q2", "q3"];
 const QUARTER_CONFIG = {
@@ -167,40 +186,6 @@ const resolveQuarterKeys = (queryValue) => {
   if (!raw || normalized === "all") return [...QUARTER_ORDER];
   const key = QUARTER_ALIAS_MAP.get(normalized);
   return key ? [key] : [...QUARTER_ORDER];
-};
-
-const priceFillStyle = computed(() => {
-  const { min, max } = normalizedPriceRange.value;
-  const range = priceMaxLimit - priceMinLimit || 1;
-  const left = ((min - priceMinLimit) / range) * 100;
-  const right = 100 - ((max - priceMinLimit) / range) * 100;
-  return { left: `${left}%`, right: `${right}%` };
-});
-
-const clampPrice = (value) => Math.min(priceMaxLimit, Math.max(priceMinLimit, value));
-
-const handleMinInput = () => {
-  const minValue = clampPrice(Number(priceRange.min));
-  if (!Number.isFinite(minValue)) {
-    priceRange.min = priceMinLimit;
-    return;
-  }
-  if (minValue > priceRange.max) {
-    priceRange.max = minValue;
-  }
-  priceRange.min = minValue;
-};
-
-const handleMaxInput = () => {
-  const maxValue = clampPrice(Number(priceRange.max));
-  if (!Number.isFinite(maxValue)) {
-    priceRange.max = priceMaxLimit;
-    return;
-  }
-  if (maxValue < priceRange.min) {
-    priceRange.min = maxValue;
-  }
-  priceRange.max = maxValue;
 };
 
 function buildRoomTypesParam(filters) {
@@ -231,8 +216,15 @@ function syncFromRouteQuery() {
   const maxRaw = route.query.pmax ?? route.query.max_price;
   const min = Number(minRaw);
   const max = Number(maxRaw);
-  if (Number.isFinite(min)) priceRange.min = clampPrice(min);
-  if (Number.isFinite(max)) priceRange.max = clampPrice(max);
+
+  if (Number.isFinite(min)) {
+    draftFilters.value.minPrice = min;
+    appliedFilters.value.minPrice = min;
+  }
+  if (Number.isFinite(max)) {
+    draftFilters.value.maxPrice = max;
+    appliedFilters.value.maxPrice = max;
+  }
 }
 
 const axisLabelStyle = {
@@ -320,14 +312,40 @@ const temporalOption = computed(() => {
   };
 });
 
+function parsePrice(value) {
+  const num = Number(String(value ?? "").replace(/[^\d.]/g, ""));
+  return Number.isFinite(num) ? num : null;
+}
+
 async function load() {
   error.value = "";
   points.value = [];
   try {
-    const quarters = resolveQuarterKeys(route.query.quarter);
+    const mainParams = new URLSearchParams();
+    mainParams.set("city", props.city);
+    const mainData = await apiGet(`/listings?${mainParams.toString()}`);
+    rawListings.value = mainData;
+
+    const pricesAll = mainData
+      .map((x) => parsePrice(x.price))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const minPrice = 0;
+    const maxPrice = pricesAll.length ? Math.ceil(Math.max(...pricesAll)) : 1000;
+    priceLimits.value = { min: minPrice, max: maxPrice };
+
+    if (!route.query.pmin && !route.query.min_price) {
+      draftFilters.value.minPrice = minPrice;
+      appliedFilters.value.minPrice = minPrice;
+    }
+    if (!route.query.pmax && !route.query.max_price) {
+      draftFilters.value.maxPrice = maxPrice;
+      appliedFilters.value.maxPrice = maxPrice;
+    }
+
+    const quarters = resolveQuarterKeys();
     const tempData = [];
     const rooms = buildRoomTypesParam(propertyFilters);
-    const { min, max } = normalizedPriceRange.value;
+    const { minPrice: min, maxPrice: max } = appliedFilters.value;
 
     for (const q of quarters) {
       const cfg = QUARTER_CONFIG[q] || {};
@@ -336,13 +354,27 @@ async function load() {
       qp.set("city", props.city);
       qp.set("quarter", requestQuarter);
       if (rooms) qp.set("rooms", rooms);
-      if (min > priceMinLimit) qp.set("pmin", String(min));
-      if (max < priceMaxLimit) qp.set("pmax", String(max));
+      if (min > priceLimits.value.min) qp.set("pmin", String(min));
+      if (max < priceLimits.value.max) qp.set("pmax", String(max));
       const data = await apiGet(`/listings?${qp.toString()}`);
-      const occs = data
-        .map((x) => occupancyRate(x.estimated_occupancy_l365d))
-        .filter((n) => Number.isFinite(n) && n >= 0);
-      const avg = occs.length ? occs.reduce((a, b) => a + b, 0) / occs.length : 0;
+      const filtered = applyFiltersToRows(data, appliedFilters.value);
+
+      let values = [];
+      if (graphType.value === "price") {
+        values = filtered
+          .map((x) => parsePrice(x.price))
+          .filter((n) => Number.isFinite(n) && n > 0);
+      } else if (graphType.value === "reviews") {
+        values = filtered
+          .map((x) => Number(x.reviews_per_month))
+          .filter((n) => Number.isFinite(n) && n >= 0);
+      } else {
+        values = filtered
+          .map((x) => occupancyPercent(x.estimated_occupancy_l365d))
+          .filter((n) => Number.isFinite(n) && n >= 0);
+      }
+
+      const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
       tempData.push({
         quarter: requestQuarter,
         label: cfg.label || requestQuarter.toUpperCase(),
@@ -356,16 +388,25 @@ async function load() {
 }
 
 function applyOptions() {
+  appliedFilters.value.minPrice = draftFilters.value.minPrice;
+  appliedFilters.value.maxPrice = draftFilters.value.maxPrice;
+
   const query = { ...route.query };
   const rooms = buildRoomTypesParam(propertyFilters);
   if (rooms) query.rooms = rooms;
   else delete query.rooms;
 
-  const { min, max } = normalizedPriceRange.value;
-  if (min > priceMinLimit) query.pmin = String(min);
-  else delete query.pmin;
-  if (max < priceMaxLimit) query.pmax = String(max);
-  else delete query.pmax;
+  const { minPrice, maxPrice } = appliedFilters.value;
+  if (minPrice > priceLimits.value.min) {
+    query.pmin = String(minPrice);
+  } else {
+    delete query.pmin;
+  }
+  if (maxPrice < priceLimits.value.max) {
+    query.pmax = String(maxPrice);
+  } else {
+    delete query.pmax;
+  }
 
   router.replace({ path: route.path, query });
   load();
@@ -375,8 +416,47 @@ function goBack() {
   router.push(`/city/${props.city}`);
 }
 
-function generateReport() {
-  alert("Report generation not implemented yet.");
+const getChartInstance = () => {
+  const comp = chartRef.value;
+  return comp?.getInstance?.() || comp?.getEchartsInstance?.() || comp?.chart || null;
+};
+
+async function generateReport() {
+  await nextTick();
+  const inst = getChartInstance();
+  if (!inst) {
+    alert("Chart is not available to export right now. Try again after it loads.");
+    return;
+  }
+
+  const dataUrl = inst.getDataURL({ pixelRatio: 3, backgroundColor: "#ffffff" });
+  if (!dataUrl) {
+    alert("Could not render chart for export.");
+    return;
+  }
+
+  const title = `Temporal analysis - ${cityTitle.value}`;
+  const popup = window.open("", "_blank", "width=1000,height=800");
+  if (!popup) {
+    alert("Please allow pop-ups to export the PDF.");
+    return;
+  }
+
+  popup.document.write(`
+    <html>
+      <head><title>${title}</title></head>
+      <body style="margin:0;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#f3f6fa;font-family:Arial,sans-serif;color:#1b2d4b;">
+        <h2 style="margin:0 0 8px;">${title}</h2>
+        <img src="${dataUrl}" style="max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 10px 28px rgba(16,40,73,0.18);" />
+        <script>
+          window.onload = function() {
+            setTimeout(function() { window.print(); }, 250);
+          };
+        <\/script>
+      </body>
+    </html>
+  `);
+  popup.document.close();
 }
 
 onMounted(() => {
@@ -388,6 +468,13 @@ watch(
   () => [route.query.rooms, route.query.room_types, route.query.pmin, route.query.pmax, route.query.min_price, route.query.max_price, route.query.quarter],
   () => {
     syncFromRouteQuery();
+    load();
+  }
+);
+
+watch(
+  () => graphType.value,
+  () => {
     load();
   }
 );
@@ -628,6 +715,71 @@ watch(
 .err {
   color: #b00020;
   margin-top: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  padding: 8px 10px;
+  background: #e1f0f2;
+  border-radius: 12px;
+  font-weight: 700;
+  color: #1b2d4b;
+}
+
+.range-dual {
+  position: relative;
+  height: 26px;
+  margin-top: 8px;
+}
+
+.range-track {
+  position: absolute;
+  left: 4px;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 10px;
+  border-radius: 8px;
+  background: #d0dbe3;
+}
+
+.range-dual input[type="range"] {
+  position: absolute;
+  left: 0px;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  width: calc(100% - 4px);
+  background: transparent;
+  pointer-events: none;
+  -webkit-appearance: none;
+}
+
+.range-dual input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #2c8a8d53;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: none;
+}
+
+.range-dual input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  background: #2c8a8d;
+  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: none;
+}
+
+.range-dual input[type="range"]::-moz-range-track {
+  background: transparent;
+  border: none;
 }
 
 @media (max-width: 1000px) {
