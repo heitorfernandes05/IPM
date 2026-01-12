@@ -133,6 +133,7 @@ import { computed, onMounted, ref } from "vue";
 import AppHeader from "../components/AppHeader.vue";
 import markIcon from "../assets/mark.svg";
 import { useCitiesStore } from "../store/store";
+import { formatCityName } from "../utils/city";
 import { useRouter } from "vue-router";
 
 const router = useRouter();
@@ -182,9 +183,7 @@ const flagMap = {
 const allCities = computed(() => {
   const list = store.cityStatsList.map((c) => {
     const slug = normalizeCity(c.city);
-    const name = c.city
-      ? c.city.charAt(0).toUpperCase() + c.city.slice(1)
-      : "Unknown";
+      const name = c.city ? formatCityName(c.city) : "Unknown";
     const country = c.country || "";
     return {
       ...c,
@@ -298,29 +297,29 @@ onMounted(() => {
 }
 
 .content {
-  max-width: 1100px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 28px 24px 64px;
+  padding: 12px 16px 36px;
   position: relative;
   z-index: 1;
 }
 
 .title-block {
   text-align: center;
-  margin: 36px 0 18px;
+  margin: 84px 0 42px;
   color: #12284c;
 }
 
 .title-block h1 {
   margin: 0;
-  font-size: 42px;
+  font-size: 48px;
   font-weight: 600;
   letter-spacing: 0.2px;
 }
 
 .title-block p {
   margin: 6px 0 0;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 600;
 }
 
@@ -333,7 +332,7 @@ onMounted(() => {
   grid-template-columns: 1fr auto;
   gap: 12px;
   align-items: center;
-  margin: 56px 0px 36px 0px;
+  margin: 28px 0 84px;
 }
 
 .search-box {
@@ -440,7 +439,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 16px 22px;
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
 .city-card {
@@ -509,7 +508,8 @@ onMounted(() => {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 700px;
+  width: 80%;
+  max-width: 900px;
   opacity: 0.9;
   z-index: 0;
   pointer-events: none;

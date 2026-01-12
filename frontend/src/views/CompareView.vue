@@ -107,6 +107,7 @@ import VChart from "vue-echarts";
 import AppHeader from "../components/AppHeader.vue";
 import { apiGet } from "../services/api";
 import { useCitiesStore } from "../store/store";
+import { formatCityName } from "../utils/city";
 import { useRoute, useRouter } from "vue-router";
 
 use([CanvasRenderer, BarChart, GridComponent, TooltipComponent]);
@@ -143,9 +144,7 @@ const cityOptions = computed(() => {
   return store.cityStatsList
     .map((c) => {
       const slug = normalizeCity(c.city);
-      const name = c.city
-        ? c.city.charAt(0).toUpperCase() + c.city.slice(1)
-        : "Unknown";
+      const name = c.city ? formatCityName(c.city) : "Unknown";
       return {
         slug,
         name,

@@ -15,7 +15,7 @@
         </section>
 
         <aside class="options-card">
-          <h3>Options</h3>
+          <h3>Filters</h3>
           <div class="opt-group">
             <div class="opt-title">Type of Property</div>
             <label><input type="checkbox" checked /> Entire Home</label>
@@ -65,6 +65,7 @@ import VChart from "vue-echarts";
 import AppHeader from "../components/AppHeader.vue";
 import { apiGet } from "../services/api";
 import { useRoute, useRouter } from "vue-router";
+import { formatCityName } from "../utils/city";
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
@@ -75,15 +76,20 @@ const route = useRoute();
 const points = ref([]);
 const error = ref("");
 
-const cityTitle = computed(() =>
-  props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
-);
+const cityTitle = computed(() => formatCityName(props.city));
 
 const axisLabelStyle = {
   color: "#1b2d4b",
   fontWeight: 700,
   fontSize: 11,
 };
+
+function occupancyPercent(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  const pct = (num / 365) * 100;
+  return Math.min(Math.max(pct, 0), 100);
+}
 
 const temporalOption = computed(() => {
   const labels = points.value.map((p) => p.label);
@@ -142,7 +148,7 @@ async function load() {
       qp.set("quarter", q);
       const data = await apiGet(`/listings?${qp.toString()}`);
       const occs = data
-        .map((x) => Number(x.estimated_occupancy_l365d))
+        .map((x) => occupancyPercent(x.estimated_occupancy_l365d))
         .filter((n) => Number.isFinite(n) && n >= 0);
       const avg = occs.length ? occs.reduce((a, b) => a + b, 0) / occs.length : 0;
       tempData.push({ quarter: q, label: labelMap[q] || q.toUpperCase(), value: Number(avg.toFixed(1)) });
@@ -214,7 +220,7 @@ onMounted(load);
 }
 
 .options-card {
-  background: #d7e6ec;
+  background: #b7d6d8;
   border-radius: 18px;
   padding: 16px;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
@@ -239,7 +245,7 @@ onMounted(load);
 .opt-group label {
   display: block;
   margin: 4px 0;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .slider-track {

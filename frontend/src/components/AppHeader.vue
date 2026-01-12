@@ -1,21 +1,23 @@
 <template>
-  <header class="topbar">
-    <div class="brand" @click="$router.push('/')">InsideAirbnb</div>
+  <div class="container-nav">
+    <header class="topbar">
+      <div class="brand" @click="$router.push('/')">InsideAirbnb</div>
 
-    <nav class="nav">
-      <RouterLink to="/" active-class="" exact-active-class="router-link-active">Home</RouterLink>
-      <RouterLink
-        :to="citiesPath"
-        active-class=""
-        exact-active-class=""
-        :class="{ 'router-link-active': isCitiesActive }"
-      >
-        Cities
-      </RouterLink>
-      <RouterLink to="/donate">Donate</RouterLink>
-      <RouterLink to="/about">About us</RouterLink>
-    </nav>
-  </header>
+      <nav class="nav">
+        <RouterLink to="/" active-class="" exact-active-class="router-link-active">Home</RouterLink>
+        <RouterLink
+          :to="citiesPath"
+          active-class=""
+          exact-active-class=""
+          :class="{ 'router-link-active': isCitiesActive }"
+        >
+          Cities
+        </RouterLink>
+        <RouterLink to="/donate">Donate</RouterLink>
+        <RouterLink to="/about">About us</RouterLink>
+      </nav>
+    </header>
+  </div>
 </template>
 
 <script setup>
@@ -52,9 +54,17 @@ const citiesPath = computed(() => {
 </script>
 
 <style scoped>
+
+.container-nav {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
 .topbar {
-  margin: 14px auto 0;
-  max-width: 1180px;
+  margin: 14px 20px 0;
+  width: 100%;
+  max-width: 1200px;
   background: linear-gradient(135deg, #2c8a8d, #287e82);
   color: #f4fbfc;
   border-radius: 22px;
