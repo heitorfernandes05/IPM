@@ -68,7 +68,7 @@
           <span class="arrow">⬅</span>
           Back to city overview
         </button>
-        <button class="nav-btn secondary" @click="generateReport">
+        <button class="nav-btn" @click="generateReport">
           Generate report (PDF)
         </button>
       </div>
@@ -101,12 +101,6 @@ const points = ref([]);
 const error = ref("");
 const graphType = ref("occupancy");
 const rawListings = ref([]);
-
-const cityTitle = computed(() => formatCityName(props.city));
-
-const priceMinLimit = 0;
-const priceMaxLimit = 1000;
-const priceStep = 10;
 
 const cityTitle = computed(() => formatCityName(props.city));
 
@@ -315,6 +309,27 @@ const temporalOption = computed(() => {
 function parsePrice(value) {
   const num = Number(String(value ?? "").replace(/[^\d.]/g, ""));
   return Number.isFinite(num) ? num : null;
+}
+
+function normalizeRoomType(value) {
+  const v = String(value || "").toLowerCase();
+  if (v.includes("entire")) return "entire";
+  if (v.includes("private")) return "private";
+  if (v.includes("shared")) return "shared";
+  if (v.includes("hotel")) return "hotel";
+  return "other";
+}
+
+function applyFiltersToRows(rows, filters) {
+  const min = filters.minPrice;
+  const max = filters.maxPrice;
+  return (rows || []).filter((x) => {
+    const typeKey = normalizeRoomType(x.room_type);
+    if (!propertyFilters[typeKey]) return false;
+    const price = parsePrice(x.price);
+    if (!Number.isFinite(price)) return false;
+    return price >= min && price <= max;
+  });
 }
 
 async function load() {

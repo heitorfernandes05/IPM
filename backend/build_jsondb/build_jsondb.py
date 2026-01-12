@@ -36,6 +36,13 @@ AVERAGE_FIELDS = {
     "reviews_per_month",
 }
 
+# Price normalization factors by country (convert to euros-ish scale).
+# Example: Japan prices are in JPY, divide by 185; Brazil in BRL, divide by 6.
+PRICE_DIVISORS = {
+    "japan": 185,
+    "brazil": 6,
+}
+
 def to_number(value):
     if value is None:
         return None
@@ -47,10 +54,19 @@ def to_number(value):
         raw = value.strip()
         if not raw:
             return None
-        raw = raw.replace(",", ".")
-        raw = re.sub(r"[^0-9.\-]", "", raw)
+        # Remove currency symbols and spaces
+        raw = re.sub(r"[^0-9,.-]", "", raw)
         if raw in {"", "-", ".", "-."}:
             return None
+
+        # Handle thousands separators vs decimal separators
+        # If both ',' and '.' appear, treat ',' as thousands and remove them.
+        if "," in raw and "." in raw:
+            raw = raw.replace(",", "")
+        else:
+            # If only comma appears, treat it as decimal separator.
+            raw = raw.replace(",", ".")
+
         try:
             return float(raw)
         except ValueError:
@@ -136,6 +152,17 @@ def collect_data(base_dir):
         except Exception as exc:
             print(f"Skipping file {path}: {exc}")
             continue
+
+        # Normalize price for specific countries when needed.
+        divisor = PRICE_DIVISORS.get(country.lower())
+        if divisor:
+            for row in content:
+                if not isinstance(row, dict):
+                    continue
+                price_val = to_number(row.get("price"))
+                if price_val is None:
+                    continue
+                row["price"] = round(price_val / divisor, 2)
 
         quarter_bucket = (
             data.setdefault(country, {})

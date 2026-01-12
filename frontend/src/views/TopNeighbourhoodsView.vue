@@ -77,7 +77,7 @@
           <span class="arrow">⬅</span>
           Back to city overview
         </button>
-        <button class="nav-btn secondary" @click="generateReport">
+        <button class="nav-btn" @click="generateReport">
           Generate report (PDF)
         </button>
       </div>
