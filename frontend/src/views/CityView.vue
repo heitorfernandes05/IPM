@@ -1953,10 +1953,13 @@ watch(
 .panels {
   display: grid;
   grid-template-columns: minmax(280px, 1.15fr) minmax(240px, 1fr) minmax(240px, 1fr);
+  grid-template-rows: auto 1fr; 
   grid-template-areas:
     "stats temporal top"
     "stats map map";
   gap: 14px;
+  height: calc(100vh - 280px); 
+  min-height: 600px;
 }
 
 .panel {
@@ -1969,37 +1972,42 @@ watch(
 
 .stats-panel {
   grid-area: stats;
-  max-height: 100%;
+  height: 100%; 
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .temporal-panel {
   grid-area: temporal;
   display: flex;
   flex-direction: column;
-  max-height: 400px;
+  max-height: 320px;
 }
 
 .top-hoods-panel {
   grid-area: top;
   display: flex;
   flex-direction: column;
-  max-height: 400px;
+  max-height: 320px;
 }
 
 .map-panel {
   grid-area: map;
   height: 100%;
-  min-height: 350px;
+  min-height: 0; /* Importante para o Grid não estourar */
+  display: flex;
+  flex-direction: column;
 }
 
 .stats-scroll {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-height: 60vh;
-  overflow-y: auto;
+  flex: 1; 
+  overflow-y: auto; 
   padding: 8px;
-  border-radius: 14px;
+  padding-right: 12px; 
 }
 
 .stat-card {
@@ -2037,7 +2045,7 @@ watch(
 .chart {
   width: 100%;
   height: 100%;
-  max-height: 400px;
+  max-height: 260px;
 }
 
 .temporal-chart {
@@ -2046,11 +2054,13 @@ watch(
   padding: 10px;
   box-sizing: border-box;
   flex: 1;
+  min-height: 200px;
+  max-height: 240px;
 }
 
 .room-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 1fr; 
   gap: 12px;
   align-items: start;
 }
@@ -2223,17 +2233,20 @@ watch(
 }
 
 .map-panel {
+  grid-area: map;
+  height: 100%;
+  min-height: 0; /* Importante para o Grid não estourar */
   display: flex;
   flex-direction: column;
 }
 
 .map-shell {
+  flex: 1; /* Faz o mapa crescer para preencher o painel */
   position: relative;
-  flex: 1;
-  min-height: 300px;
   border-radius: 12px;
   overflow: hidden;
   background: #d7e6ec;
+  min-height: 300px; /* Altura mínima de segurança */
 }
 
 .map-shell.is-modal-open {
