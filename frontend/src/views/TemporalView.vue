@@ -91,6 +91,7 @@ import VChart from "vue-echarts";
 import AppHeader from "../components/AppHeader.vue";
 import { apiGet } from "../services/api";
 import { useRoute, useRouter } from "vue-router";
+import { formatCityName } from "../utils/city";
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
@@ -102,9 +103,7 @@ const points = ref([]);
 const error = ref("");
 const graphType = ref("occupancy");
 
-const cityTitle = computed(() =>
-  props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
-);
+const cityTitle = computed(() => formatCityName(props.city));
 
 const priceMinLimit = 0;
 const priceMaxLimit = 1000;
@@ -241,6 +240,13 @@ const axisLabelStyle = {
   fontWeight: 700,
   fontSize: 11,
 };
+
+function occupancyPercent(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  const pct = (num / 365) * 100;
+  return Math.min(Math.max(pct, 0), 100);
+}
 
 const temporalOption = computed(() => {
   const labels = points.value.map((p) => p.label);
