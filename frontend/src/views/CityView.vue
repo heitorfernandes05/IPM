@@ -120,7 +120,7 @@
             </div>
           </div>
 
-          <div class="filter-group">
+          <div class="filter-group neighbourhood-filter">
             <div class="filter-title-row">
               <div class="filter-title">Neighbourhoods</div>
               <button
@@ -1667,12 +1667,15 @@ watch(
   min-height: 100vh;
   background: #f6fbfb;
   overflow-x: hidden;
+  overflow-y: hidden;
 }
 
 .container {
   max-width: 100%;
   margin: 0 auto;
+  height: auto;
   padding: 2px 24px 40px;
+  overflow-y: hidden;
 }
 
 .city-title {
@@ -1789,6 +1792,7 @@ watch(
   border-radius: 18px;
   padding: 18px 16px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
+  max-height: fit-content;
 }
 
 .filter-row {
@@ -1817,6 +1821,10 @@ watch(
   font-weight: 700;
 }
 
+.neighbourhood-filter {
+  position: relative;
+}
+
 .filter-title {
   margin-bottom: 6px;
 }
@@ -1840,19 +1848,26 @@ watch(
 }
 
 .neighbourhood-box {
-  margin-top: 6px;
-  background: rgba(255, 255, 255, 0.55);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44px;
+  background: rgba(255, 255, 255, 0.96);
   border-radius: 12px;
   padding: 6px 8px;
   max-height: 220px;
   overflow: hidden;
   transition: max-height 160ms ease;
+  z-index: 10;
+  box-shadow: 0 10px 20px rgba(16, 40, 73, 0.2);
 }
 
 .neighbourhood-box.collapsed {
   max-height: 0;
   padding-top: 0;
   padding-bottom: 0;
+  box-shadow: none;
+  pointer-events: none;
 }
 
 .neighbourhood-list {
@@ -2029,12 +2044,12 @@ watch(
 .panels {
   display: grid;
   grid-template-columns: minmax(280px, 1.15fr) minmax(240px, 1fr) minmax(240px, 1fr);
-  grid-template-rows: auto 1fr; 
+  grid-template-rows: 1fr 1fr; 
   grid-template-areas:
     "stats temporal top"
     "stats map map";
   gap: 14px;
-  height: calc(100vh - 280px); 
+  height: calc(100vh - 320px); 
   min-height: 600px;
 }
 
@@ -2058,14 +2073,14 @@ watch(
   grid-area: temporal;
   display: flex;
   flex-direction: column;
-  max-height: 320px;
+  height: 100%;
 }
 
 .top-hoods-panel {
   grid-area: top;
   display: flex;
   flex-direction: column;
-  max-height: 320px;
+  height: 100%;
 }
 
 .map-panel {
@@ -2130,8 +2145,8 @@ watch(
   padding: 10px;
   box-sizing: border-box;
   flex: 1;
-  min-height: 200px;
-  max-height: 240px;
+  height: auto;
+  min-height: 350px;
 }
 
 .room-grid {
