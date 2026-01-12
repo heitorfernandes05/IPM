@@ -16,36 +16,53 @@
 
         <aside class="options-card">
           <h3>Options</h3>
-          <div class="opt-group">
-            <div class="opt-title">Type of Property</div>
-            <label><input type="checkbox" checked /> Entire Home</label>
-            <label><input type="checkbox" /> Shared Room</label>
-            <label><input type="checkbox" /> Private Room</label>
-            <label><input type="checkbox" checked /> Hotel Room</label>
+          <div class="opt-row">
+            <div class="opt-group">
+              <div class="opt-title">Type of Property</div>
+              <label><input type="checkbox" v-model="propertyFilters.entire" /> Entire Home</label>
+              <label><input type="checkbox" v-model="propertyFilters.shared" /> Shared Room</label>
+              <label><input type="checkbox" v-model="propertyFilters.private" /> Private Room</label>
+              <label><input type="checkbox" v-model="propertyFilters.hotel" /> Hotel Room</label>
+            </div>
+            <div class="opt-group">
+              <div class="opt-title">Type of Graph</div>
+              <label><input type="checkbox" checked /> Price/night</label>
+              <label><input type="checkbox" /> Reviews per month</label>
+              <label><input type="checkbox" /> Occupancy</label>
+            </div>
           </div>
-          <div class="opt-group">
-            <div class="opt-title">Type of Graph</div>
-            <label>
-              <input type="checkbox" :checked="graphType === 'price'" @change="setGraphType('price')" />
-              Price/night
-            </label>
-            <label>
-              <input type="checkbox" :checked="graphType === 'reviews'" @change="setGraphType('reviews')" />
-              Reviews per month
-            </label>
-            <label>
-              <input type="checkbox" :checked="graphType === 'occupancy'" @change="setGraphType('occupancy')" />
-              Occupancy
-            </label>
-          </div>
+          <div class="divider"></div>
           <div class="opt-group">
             <div class="opt-title">Price Range</div>
-            <div class="slider-track">
-              <div class="slider-thumb"></div>
+            <div class="price-range">
+              <div class="price-chip">{{ normalizedPriceRange.min }}€ - {{ normalizedPriceRange.max }}€</div>
+              <div class="price-slider">
+                <div class="price-track"></div>
+                <div class="price-fill" :style="priceFillStyle"></div>
+                <input
+                  v-model.number="priceRange.min"
+                  class="price-thumb min"
+                  type="range"
+                  :min="priceMinLimit"
+                  :max="priceMaxLimit"
+                  :step="priceStep"
+                  aria-label="Minimum price"
+                  @input="handleMinInput"
+                />
+                <input
+                  v-model.number="priceRange.max"
+                  class="price-thumb max"
+                  type="range"
+                  :min="priceMinLimit"
+                  :max="priceMaxLimit"
+                  :step="priceStep"
+                  aria-label="Maximum price"
+                  @input="handleMaxInput"
+                />
+              </div>
             </div>
-            <div class="price-max">200€</div>
           </div>
-          <button class="apply-btn" disabled>Apply Options</button>
+          <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Options</button>
         </aside>
       </div>
 
@@ -65,7 +82,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from "vue";
+import { onMounted, ref, computed, reactive, watch } from "vue";
 import { use } from "echarts/core";
 import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
@@ -89,13 +106,135 @@ const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
 );
 
-const metricLabel = computed(() => {
-  if (graphType.value === "price") return "average price per night";
-  if (graphType.value === "reviews") return "average reviews per month";
-  return "average occupancy rate";
+const priceMinLimit = 0;
+const priceMaxLimit = 1000;
+const priceStep = 10;
+
+const occupancyRate = (value) => {
+  const v = Number(value);
+  if (!Number.isFinite(v) || v < 0) return Number.NaN;
+  return (v / 365) * 100;
+};
+
+const propertyFilters = reactive({
+  entire: true,
+  private: true,
+  shared: true,
+  hotel: true,
 });
 
-const metricLabelLower = computed(() => metricLabel.value);
+const priceRange = reactive({
+  min: priceMinLimit,
+  max: priceMaxLimit,
+});
+
+const anyPropertySelected = computed(
+  () =>
+    propertyFilters.entire ||
+    propertyFilters.private ||
+    propertyFilters.shared ||
+    propertyFilters.hotel
+);
+
+const normalizedPriceRange = computed(() => {
+  const minRaw = Number(priceRange.min);
+  const maxRaw = Number(priceRange.max);
+  const minValue = Number.isFinite(minRaw) ? minRaw : priceMinLimit;
+  const maxValue = Number.isFinite(maxRaw) ? maxRaw : priceMaxLimit;
+  const min = Math.max(priceMinLimit, Math.min(minValue, maxValue));
+  const max = Math.min(priceMaxLimit, Math.max(minValue, maxValue));
+  return { min, max };
+});
+
+const QUARTER_ORDER = ["q1", "q2", "q3"];
+const QUARTER_CONFIG = {
+  q1: { label: "Jan-Mar", requestValue: "Quarter 1", aliases: ["q1", "quarter1", "quarter 1", "jan-mar"] },
+  q2: { label: "Apr-Jun", requestValue: "Quarter 2", aliases: ["q2", "quarter2", "quarter 2", "apr-jun"] },
+  q3: { label: "Jul-Sep", requestValue: "Quarter 3", aliases: ["q3", "quarter3", "quarter 3", "jul-sep"] },
+};
+const QUARTER_ALIAS_MAP = new Map();
+QUARTER_ORDER.forEach((key) => {
+  const cfg = QUARTER_CONFIG[key];
+  new Set([key, ...(cfg.aliases || [])]).forEach((alias) => {
+    const normalized = alias.toString().toLowerCase().replace(/\s+/g, "");
+    QUARTER_ALIAS_MAP.set(normalized, key);
+  });
+});
+const normalizeQuarterAlias = (value) =>
+  value ? value.toString().toLowerCase().replace(/\s+/g, "") : "";
+const resolveQuarterKeys = (queryValue) => {
+  const raw = queryValue ?? "";
+  const normalized = normalizeQuarterAlias(raw);
+  if (!raw || normalized === "all") return [...QUARTER_ORDER];
+  const key = QUARTER_ALIAS_MAP.get(normalized);
+  return key ? [key] : [...QUARTER_ORDER];
+};
+
+const priceFillStyle = computed(() => {
+  const { min, max } = normalizedPriceRange.value;
+  const range = priceMaxLimit - priceMinLimit || 1;
+  const left = ((min - priceMinLimit) / range) * 100;
+  const right = 100 - ((max - priceMinLimit) / range) * 100;
+  return { left: `${left}%`, right: `${right}%` };
+});
+
+const clampPrice = (value) => Math.min(priceMaxLimit, Math.max(priceMinLimit, value));
+
+const handleMinInput = () => {
+  const minValue = clampPrice(Number(priceRange.min));
+  if (!Number.isFinite(minValue)) {
+    priceRange.min = priceMinLimit;
+    return;
+  }
+  if (minValue > priceRange.max) {
+    priceRange.max = minValue;
+  }
+  priceRange.min = minValue;
+};
+
+const handleMaxInput = () => {
+  const maxValue = clampPrice(Number(priceRange.max));
+  if (!Number.isFinite(maxValue)) {
+    priceRange.max = priceMaxLimit;
+    return;
+  }
+  if (maxValue < priceRange.min) {
+    priceRange.min = maxValue;
+  }
+  priceRange.max = maxValue;
+};
+
+function buildRoomTypesParam(filters) {
+  const selected = [];
+  if (filters.entire) selected.push("entire");
+  if (filters.shared) selected.push("shared");
+  if (filters.private) selected.push("private");
+  if (filters.hotel) selected.push("hotel");
+  return selected.join(",");
+}
+
+function syncFromRouteQuery() {
+  const rooms = String(route.query.rooms || route.query.room_types || "");
+  if (rooms) {
+    const set = new Set(
+      rooms
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    propertyFilters.entire = set.has("entire");
+    propertyFilters.shared = set.has("shared");
+    propertyFilters.private = set.has("private");
+    propertyFilters.hotel = set.has("hotel");
+  }
+
+  const minRaw = route.query.pmin ?? route.query.min_price;
+  const maxRaw = route.query.pmax ?? route.query.max_price;
+  const min = Number(minRaw);
+  const max = Number(maxRaw);
+  if (Number.isFinite(min)) priceRange.min = clampPrice(min);
+  if (Number.isFinite(max)) priceRange.max = clampPrice(max);
+}
 
 const axisLabelStyle = {
   color: "#1b2d4b",
@@ -179,34 +318,28 @@ async function load() {
   error.value = "";
   points.value = [];
   try {
-    const quarters = ["q1", "q2", "q3"];
-    const labelMap = { q1: "Jan-Mar", q2: "Apr-Jun", q3: "Jul-Sep" };
+    const quarters = resolveQuarterKeys(route.query.quarter);
     const tempData = [];
+    const rooms = buildRoomTypesParam(propertyFilters);
+    const { min, max } = normalizedPriceRange.value;
+
     for (const q of quarters) {
+      const cfg = QUARTER_CONFIG[q] || {};
+      const requestQuarter = q; // same param as compare view
       const qp = new URLSearchParams();
       qp.set("city", props.city);
-      qp.set("quarter", q);
+      qp.set("quarter", requestQuarter);
+      if (rooms) qp.set("rooms", rooms);
+      if (min > priceMinLimit) qp.set("pmin", String(min));
+      if (max < priceMaxLimit) qp.set("pmax", String(max));
       const data = await apiGet(`/listings?${qp.toString()}`);
-
-      let values = [];
-      if (graphType.value === "price") {
-        values = (data || [])
-          .map((x) => Number(String(x.price ?? "").replace(/[^\d.]/g, "")))
-          .filter((n) => Number.isFinite(n) && n > 0);
-      } else if (graphType.value === "reviews") {
-        values = (data || [])
-          .map((x) => Number(x.reviews_per_month))
-          .filter((n) => Number.isFinite(n) && n >= 0);
-      } else {
-        values = (data || [])
-          .map((x) => Number(x.estimated_occupancy_l365d))
-          .filter((n) => Number.isFinite(n) && n >= 0);
-      }
-
-      const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+      const occs = data
+        .map((x) => occupancyRate(x.estimated_occupancy_l365d))
+        .filter((n) => Number.isFinite(n) && n >= 0);
+      const avg = occs.length ? occs.reduce((a, b) => a + b, 0) / occs.length : 0;
       tempData.push({
-        quarter: q,
-        label: labelMap[q] || q.toUpperCase(),
+        quarter: requestQuarter,
+        label: cfg.label || requestQuarter.toUpperCase(),
         value: Number(avg.toFixed(1)),
       });
     }
@@ -216,8 +349,19 @@ async function load() {
   }
 }
 
-function setGraphType(type) {
-  graphType.value = type;
+function applyOptions() {
+  const query = { ...route.query };
+  const rooms = buildRoomTypesParam(propertyFilters);
+  if (rooms) query.rooms = rooms;
+  else delete query.rooms;
+
+  const { min, max } = normalizedPriceRange.value;
+  if (min > priceMinLimit) query.pmin = String(min);
+  else delete query.pmin;
+  if (max < priceMaxLimit) query.pmax = String(max);
+  else delete query.pmax;
+
+  router.replace({ path: route.path, query });
   load();
 }
 
@@ -229,7 +373,18 @@ function generateReport() {
   alert("Report generation not implemented yet.");
 }
 
-onMounted(load);
+onMounted(() => {
+  syncFromRouteQuery();
+  load();
+});
+
+watch(
+  () => [route.query.rooms, route.query.room_types, route.query.pmin, route.query.pmax, route.query.min_price, route.query.max_price, route.query.quarter],
+  () => {
+    syncFromRouteQuery();
+    load();
+  }
+);
 </script>
 
 <style scoped>
@@ -282,21 +437,27 @@ onMounted(load);
 }
 
 .options-card {
-  background: #d7e6ec;
+  background: #c8d8e0;
   border-radius: 18px;
-  padding: 16px;
+  padding: 18px 16px;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
 }
 
 .options-card h3 {
   text-align: center;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-size: 22px;
 }
 
+.opt-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .opt-group {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   font-weight: 800;
 }
 
@@ -305,29 +466,99 @@ onMounted(load);
 }
 
 .opt-group label {
-  display: block;
-  margin: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
+  line-height: 1.4;
 }
 
-.slider-track {
+.opt-group input[type="checkbox"] {
+  accent-color: #28848b;
+}
+
+.divider {
+  height: 1px;
+  background: rgba(27, 45, 75, 0.15);
+  margin: 10px 0 12px;
+}
+
+.price-range {
+  display: grid;
+  gap: 10px;
+}
+
+.price-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  background: #eef3f5;
+  border: 1px solid rgba(27, 45, 75, 0.12);
+  padding: 10px 12px;
+  border-radius: 12px;
+  width: 100%;
+  text-align: center;
+}
+
+.price-slider {
   position: relative;
-  height: 8px;
-  background: linear-gradient(90deg, #1b2d4b 50%, #73b9c5 50%);
-  border-radius: 10px;
-  margin: 6px 0;
+  height: 30px;
 }
 
-.slider-thumb {
+.price-track {
   position: absolute;
-  left: 60%;
+  left: 0;
+  right: 0;
   top: 50%;
-  transform: translate(-50%, -50%);
-  width: 16px;
-  height: 16px;
+  transform: translateY(-50%);
+  height: 8px;
+  border-radius: 12px;
+  background: rgba(27, 45, 75, 0.22);
+}
+
+.price-fill {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 8px;
+  border-radius: 12px;
+  background: #28848b;
+}
+
+.price-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 30px;
+  background: none;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.price-thumb::-webkit-slider-thumb {
+  pointer-events: all;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: #2c8a8d;
-  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  background: #f8fbfd;
+  border: 2px solid #1b2d4b;
+  -webkit-appearance: none;
+  appearance: none;
+  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.18);
+}
+
+.price-thumb::-moz-range-thumb {
+  pointer-events: all;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f8fbfd;
+  border: 2px solid #1b2d4b;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.18);
 }
 
 .price-max {
@@ -336,16 +567,22 @@ onMounted(load);
 }
 
 .apply-btn {
-  margin-top: 8px;
+  margin-top: 12px;
   width: 100%;
-  padding: 12px 10px;
+  padding: 14px 10px;
   border: none;
   border-radius: 14px;
-  background: #2c8a8d;
+  background: #28848b;
   color: #fff;
   font-weight: 800;
+  cursor: pointer;
+  opacity: 1;
+  box-shadow: 0 12px 24px rgba(40, 132, 139, 0.22);
+}
+
+.apply-btn:disabled {
   cursor: not-allowed;
-  opacity: 0.85;
+  opacity: 0.65;
 }
 
 .actions {
