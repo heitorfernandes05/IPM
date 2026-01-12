@@ -17,7 +17,6 @@
             {{ cityLabel(slug) }}
             <button
               class="tag-remove"
-              :disabled="selectedCities.length <= compareMinimum"
               @click="removeCity(slug)"
             >
               x
@@ -30,8 +29,8 @@
         <section class="chart-card">
           <VChart v-if="chartReady" class="chart" :option="chartOption" autoresize />
           <div v-else class="placeholder">
-            <span v-if="selectedCities.length < compareMinimum">
-              Select at least {{ compareMinimum }} cities to compare.
+            <span v-if="selectedCities.length === 0">
+              Select cities to compare.
             </span>
             <span v-else-if="loading">Loading chart data...</span>
             <span v-else>No data available for the current filters.</span>
@@ -60,29 +59,70 @@
                 :aria-pressed="selectionSet.has(city.slug)"
                 @click="toggleCity(city.slug)"
               >
-                {{ city.name }}
+                <span class="city-option-label">{{ city.name }}</span>
+                <span
+                  v-if="selectionSet.has(city.slug)"
+                  class="city-option-remove"
+                  aria-hidden="true"
+                >
+                  x
+                </span>
               </button>
             </div>
             <div class="limit-note">
-              {{ selectedCities.length }}/{{ compareLimit }} selected (min {{ compareMinimum }})
+              {{ selectedCities.length }}/{{ compareLimit }} selected
             </div>
           </section>
 
           <section class="options-card">
             <div class="panel-title">Options</div>
-            <div class="opt-group">
-              <div class="opt-title">Type of Property</div>
-              <label><input type="checkbox" v-model="roomFilters.entire" /> Entire Home</label>
-              <label><input type="checkbox" v-model="roomFilters.private" /> Private Room</label>
-              <label><input type="checkbox" v-model="roomFilters.shared" /> Shared Room</label>
-              <label><input type="checkbox" v-model="roomFilters.hotel" /> Hotel Room</label>
+            <div class="options-grid">
+              <div class="opt-group">
+                <div class="opt-title">Type of Property</div>
+                <label><input type="checkbox" v-model="roomFilters.entire" /> Entire Home</label>
+                <label><input type="checkbox" v-model="roomFilters.private" /> Private Room</label>
+                <label><input type="checkbox" v-model="roomFilters.shared" /> Shared Room</label>
+                <label><input type="checkbox" v-model="roomFilters.hotel" /> Hotel Room</label>
+              </div>
+              <div class="opt-group">
+                <div class="opt-title">Type of Graph</div>
+                <label><input type="radio" value="price" v-model="metric" /> Price/night</label>
+                <label><input type="radio" value="reviews" v-model="metric" /> Reviews per month</label>
+                <label><input type="radio" value="occupancy" v-model="metric" /> Occupancy</label>
+                <label><input type="radio" value="listings" v-model="metric" /> Listings</label>
+              </div>
             </div>
-            <div class="opt-group">
-              <div class="opt-title">Type of Graph</div>
-              <label><input type="radio" value="price" v-model="metric" /> Price/night</label>
-              <label><input type="radio" value="reviews" v-model="metric" /> Reviews per month</label>
-              <label><input type="radio" value="occupancy" v-model="metric" /> Occupancy</label>
-              <label><input type="radio" value="listings" v-model="metric" /> Listings</label>
+            <div class="price-range">
+              <div class="price-row">
+                <div class="opt-title">Price Range</div>
+                <div class="price-values">
+                  {{ normalizedPriceRange.min }} - {{ normalizedPriceRange.max }} EUR
+                </div>
+              </div>
+              <div class="price-slider">
+                <div class="price-track"></div>
+                <div class="price-fill" :style="priceFillStyle"></div>
+                <input
+                  v-model.number="priceRange.min"
+                  class="price-thumb min"
+                  type="range"
+                  :min="priceMinLimit"
+                  :max="priceMaxLimit"
+                  :step="priceStep"
+                  aria-label="Minimum price"
+                  @input="handleMinInput"
+                />
+                <input
+                  v-model.number="priceRange.max"
+                  class="price-thumb max"
+                  type="range"
+                  :min="priceMinLimit"
+                  :max="priceMaxLimit"
+                  :step="priceStep"
+                  aria-label="Maximum price"
+                  @input="handleMaxInput"
+                />
+              </div>
             </div>
           </section>
         </aside>
@@ -117,8 +157,9 @@ const router = useRouter();
 const store = useCitiesStore();
 
 const compareLimit = 5;
-const compareMinimum = 2;
-
+const priceMinLimit = 0;
+const priceMaxLimit = 1000;
+const priceStep = 10;
 const citySearch = ref("");
 const selectedCities = ref([]);
 const metric = ref("price");
@@ -127,6 +168,10 @@ const roomFilters = reactive({
   private: true,
   shared: true,
   hotel: true,
+});
+const priceRange = reactive({
+  min: priceMinLimit,
+  max: priceMaxLimit,
 });
 
 const metricsByCity = ref({});
@@ -157,6 +202,26 @@ const cityOptions = computed(() => {
 
 const selectionSet = computed(() => new Set(selectedCities.value));
 const limitReached = computed(() => selectedCities.value.length >= compareLimit);
+const normalizedPriceRange = computed(() => {
+  const minRaw = Number(priceRange.min);
+  const maxRaw = Number(priceRange.max);
+  const minValue = Number.isFinite(minRaw) ? minRaw : priceMinLimit;
+  const maxValue = Number.isFinite(maxRaw) ? maxRaw : priceMaxLimit;
+  const min = Math.max(priceMinLimit, Math.min(minValue, maxValue));
+  const max = Math.min(priceMaxLimit, Math.max(minValue, maxValue));
+  return { min, max };
+});
+const priceFilterActive = computed(() => {
+  const { min, max } = normalizedPriceRange.value;
+  return min > priceMinLimit || max < priceMaxLimit;
+});
+const priceFillStyle = computed(() => {
+  const { min, max } = normalizedPriceRange.value;
+  const range = priceMaxLimit - priceMinLimit || 1;
+  const left = ((min - priceMinLimit) / range) * 100;
+  const right = 100 - ((max - priceMinLimit) / range) * 100;
+  return { left: `${left}%`, right: `${right}%` };
+});
 
 const filteredCityOptions = computed(() => {
   const q = citySearch.value.trim().toLowerCase();
@@ -184,7 +249,7 @@ const subtitle = computed(() => {
 });
 
 const chartReady = computed(() => {
-  if (selectedCities.value.length < compareMinimum) return false;
+  if (!selectedCities.value.length) return false;
   return selectedCities.value.every((slug) => metricsByCity.value[slug]);
 });
 
@@ -259,12 +324,6 @@ const ensureSelection = (list) => {
   if (cityOptions.value.length) {
     const available = new Set(cityOptions.value.map((c) => c.slug));
     result = result.filter((slug) => available.has(slug));
-    if (result.length < compareMinimum) {
-      for (const opt of cityOptions.value) {
-        if (result.length >= compareMinimum) break;
-        if (!result.includes(opt.slug)) result.push(opt.slug);
-      }
-    }
   }
   return result.slice(0, compareLimit);
 };
@@ -288,7 +347,6 @@ const syncRoute = () => {
 const toggleCity = (slug) => {
   if (!slug) return;
   if (selectionSet.value.has(slug)) {
-    if (selectedCities.value.length <= compareMinimum) return;
     selectedCities.value = selectedCities.value.filter((s) => s !== slug);
   } else {
     if (selectedCities.value.length >= compareLimit) return;
@@ -299,7 +357,6 @@ const toggleCity = (slug) => {
 
 const removeCity = (slug) => {
   if (!selectionSet.value.has(slug)) return;
-  if (selectedCities.value.length <= compareMinimum) return;
   selectedCities.value = selectedCities.value.filter((s) => s !== slug);
   syncRoute();
 };
@@ -367,13 +424,16 @@ const getCityListings = async (slug) => {
 };
 
 const refreshMetrics = async () => {
-  if (selectedCities.value.length < compareMinimum) {
+  if (!selectedCities.value.length) {
     metricsByCity.value = {};
+    loading.value = false;
     return;
   }
   loading.value = true;
   error.value = "";
   const current = ++refreshId;
+  const { min, max } = normalizedPriceRange.value;
+  const applyPriceFilter = priceFilterActive.value;
 
   try {
     const results = {};
@@ -382,8 +442,11 @@ const refreshMetrics = async () => {
         const rows = await getCityListings(slug);
         const filtered = rows.filter((row) => {
           const key = roomTypeKey(row.room_type);
-          if (key === "other") return true;
-          return !!roomFilters[key];
+          if (key !== "other" && !roomFilters[key]) return false;
+          if (!applyPriceFilter) return true;
+          const price = parsePrice(row.price);
+          if (!Number.isFinite(price)) return false;
+          return price >= min && price <= max;
         });
         results[slug] = computeMetrics(filtered);
       })
@@ -396,6 +459,32 @@ const refreshMetrics = async () => {
   } finally {
     if (current === refreshId) loading.value = false;
   }
+};
+
+const clampPrice = (value) => Math.min(priceMaxLimit, Math.max(priceMinLimit, value));
+
+const handleMinInput = () => {
+  const minValue = clampPrice(Number(priceRange.min));
+  if (!Number.isFinite(minValue)) {
+    priceRange.min = priceMinLimit;
+    return;
+  }
+  if (minValue > priceRange.max) {
+    priceRange.max = minValue;
+  }
+  priceRange.min = minValue;
+};
+
+const handleMaxInput = () => {
+  const maxValue = clampPrice(Number(priceRange.max));
+  if (!Number.isFinite(maxValue)) {
+    priceRange.max = priceMaxLimit;
+    return;
+  }
+  if (maxValue < priceRange.min) {
+    priceRange.min = maxValue;
+  }
+  priceRange.max = maxValue;
 };
 
 const goBack = () => {
@@ -423,6 +512,14 @@ watch(
 
 watch(
   roomFilters,
+  () => {
+    refreshMetrics();
+  },
+  { deep: true }
+);
+
+watch(
+  priceRange,
   () => {
     refreshMetrics();
   },
@@ -518,7 +615,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 2.1fr 1fr;
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .chart-card {
@@ -526,6 +623,7 @@ onMounted(() => {
   border-radius: 18px;
   padding: 14px;
   min-height: 420px;
+  height: 100%;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
   display: flex;
   align-items: center;
@@ -616,6 +714,8 @@ onMounted(() => {
 }
 
 .city-option {
+  display: flex;
+  align-items: center;
   text-align: left;
   padding: 10px 12px;
   border: none;
@@ -626,6 +726,24 @@ onMounted(() => {
   font-weight: 700;
   cursor: pointer;
   transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+
+.city-option-label {
+  padding-right: 10px;
+}
+
+.city-option-remove {
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 40, 73, 0.18);
+  color: #102849;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .city-option:hover {
@@ -660,8 +778,14 @@ onMounted(() => {
   color: #1b2d4b;
 }
 
+.options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
 .opt-group {
-  margin-bottom: 14px;
+  margin-bottom: 0;
   font-weight: 800;
 }
 
@@ -679,6 +803,105 @@ onMounted(() => {
 .opt-group input {
   margin-right: 8px;
   accent-color: #28848b;
+}
+
+.price-range {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(16, 40, 73, 0.12);
+}
+
+.price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.price-row .opt-title {
+  margin-bottom: 0;
+}
+
+.price-values {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b2d4b;
+  opacity: 0.8;
+}
+
+.price-slider {
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+
+.price-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(27, 45, 75, 0.2);
+  z-index: 1;
+}
+
+.price-fill {
+  position: absolute;
+  height: 4px;
+  border-radius: 999px;
+  background: #2c8a8d;
+  z-index: 2;
+}
+
+.price-thumb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 26px;
+  background: none;
+  pointer-events: none;
+  appearance: none;
+  -webkit-appearance: none;
+  z-index: 3;
+}
+
+.price-thumb::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+.price-thumb::-webkit-slider-thumb {
+  pointer-events: auto;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2c8a8d;
+  border: 2px solid #e7f2f5;
+  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.2);
+  cursor: pointer;
+}
+
+.price-thumb::-moz-range-thumb {
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2c8a8d;
+  border: 2px solid #e7f2f5;
+  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.2);
+  cursor: pointer;
+}
+
+.price-thumb::-moz-range-track {
+  background: transparent;
+}
+
+.price-thumb.max {
+  z-index: 4;
 }
 
 .actions {
@@ -713,6 +936,10 @@ onMounted(() => {
 
   .chart-card {
     min-height: 360px;
+  }
+
+  .options-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

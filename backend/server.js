@@ -26,6 +26,57 @@ const normalizeCity = (name) =>
 const normalizeQuarter = (value) =>
   value ? value.toString().toLowerCase() : "";
 
+function parsePrice(value) {
+  if (typeof value === "number") return value;
+  if (value === null || value === undefined) return Number.NaN;
+  const cleaned = String(value).replace(/[^0-9.,-]/g, "");
+  if (!cleaned) return Number.NaN;
+  const normalized = cleaned.replace(",", ".");
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : Number.NaN;
+}
+
+function roomTypeKey(value) {
+  const v = String(value || "").toLowerCase();
+  if (v.includes("entire")) return "entire";
+  if (v.includes("private")) return "private";
+  if (v.includes("shared")) return "shared";
+  if (v.includes("hotel")) return "hotel";
+  return "other";
+}
+
+function normalizeRoomTypeQueryValues(query) {
+  // Supports:
+  // - room_types=entire,private
+  // - room_type=entire&room_type=private
+  // - room_type=Entire%20home/apt (maps to keys)
+  const values = [];
+  const commaList = query.room_types || query.rooms;
+  if (typeof commaList === "string" && commaList.trim()) {
+    values.push(
+      ...commaList
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+  }
+
+  const rt = query.room_type;
+  if (Array.isArray(rt)) values.push(...rt);
+  else if (typeof rt === "string" && rt.trim()) values.push(rt);
+
+  const normalized = values
+    .map((v) => {
+      const key = String(v).toLowerCase().trim();
+      if (["entire", "private", "shared", "hotel"].includes(key)) return key;
+      const mapped = roomTypeKey(v);
+      return mapped === "other" ? null : mapped;
+    })
+    .filter(Boolean);
+
+  return new Set(normalized);
+}
+
 const isAllYearQuarter = (value) =>
   ALL_YEAR_ALIASES.has(normalizeQuarter(value));
 
@@ -135,6 +186,31 @@ function createApp() {
       const q = quarter.toLowerCase();
       filtered = filtered.filter((r) => (r.quarter || "").toLowerCase() === q);
     }
+
+    const roomTypes = normalizeRoomTypeQueryValues(req.query);
+    if (roomTypes.size) {
+      filtered = filtered.filter((r) => {
+        const key = roomTypeKey(r.room_type);
+        return key === "other" ? true : roomTypes.has(key);
+      });
+    }
+
+    const minPriceRaw = req.query.min_price ?? req.query.pmin;
+    const maxPriceRaw = req.query.max_price ?? req.query.pmax;
+    const minPrice = Number(minPriceRaw);
+    const maxPrice = Number(maxPriceRaw);
+    const hasMin = Number.isFinite(minPrice);
+    const hasMax = Number.isFinite(maxPrice);
+    if (hasMin || hasMax) {
+      filtered = filtered.filter((r) => {
+        const p = parsePrice(r.price);
+        if (!Number.isFinite(p)) return false;
+        if (hasMin && p < minPrice) return false;
+        if (hasMax && p > maxPrice) return false;
+        return true;
+      });
+    }
+
     if (limit) {
       const n = Number(limit);
       if (!Number.isNaN(n) && n > 0) {
