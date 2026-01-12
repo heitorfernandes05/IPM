@@ -268,10 +268,7 @@
           </div>
 
           <div class="panel top-hoods-panel">
-            <div class="panel-header with-btn">
-              <span>Top 5 neighbourhoods</span>
-              <button class="view-btn panel-view" @click="goTopNeighbourhoods">View</button>
-            </div>
+            <div class="panel-header">Top 5 neighbourhoods</div>
             <div v-if="topHoods.length" class="top-hoods">
               <VChart class="chart" :option="topHoodsOption" autoresize />
             </div>
@@ -308,7 +305,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch, computed, nextTick, reactive } from "vue";
+import { onMounted, ref, watch, computed, nextTick } from "vue";
 import { use } from "echarts/core";
 import { BarChart, LineChart, PieChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, TitleComponent } from "echarts/components";
@@ -795,6 +792,301 @@ function normalizeCity(name) {
   return name ? name.toLowerCase().replace(/\s+/g, "") : "";
 }
 
+function parsePrice(value) {
+  const num = Number(String(value ?? "").replace(/[^\d.]/g, ""));
+  return Number.isFinite(num) ? num : null;
+}
+
+function occupancyPercent(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  const pct = (num / 365) * 100;
+  return Math.min(Math.max(pct, 0), 100);
+}
+
+function normalizeRoomType(value) {
+  const v = String(value || "").toLowerCase();
+  if (v.includes("entire")) return "entire";
+  if (v.includes("private")) return "private";
+  if (v.includes("shared")) return "shared";
+  if (v.includes("hotel")) return "hotel";
+  return "other";
+}
+
+function cloneFilters(source) {
+  return {
+    roomTypes: { ...source.roomTypes },
+    minPrice: source.minPrice,
+    maxPrice: source.maxPrice,
+  };
+}
+
+function clampFilters(filters, limits) {
+  const min = Number.isFinite(filters.minPrice) ? filters.minPrice : limits.min;
+  const max = Number.isFinite(filters.maxPrice) ? filters.maxPrice : limits.max;
+  const clampedMin = Math.min(Math.max(min, limits.min), limits.max);
+  const clampedMax = Math.min(Math.max(max, limits.min), limits.max);
+  return {
+    roomTypes: { ...filters.roomTypes },
+    minPrice: Math.min(clampedMin, clampedMax),
+    maxPrice: Math.max(clampedMin, clampedMax),
+  };
+}
+
+function applyFiltersToRows(rows, filters) {
+  const min = filters.minPrice;
+  const max = filters.maxPrice;
+  return (rows || []).filter((x) => {
+    const typeKey = normalizeRoomType(x.room_type);
+    if (!filters.roomTypes[typeKey]) return false;
+    const price = parsePrice(x.price);
+    if (!Number.isFinite(price)) return false;
+    return price >= min && price <= max;
+  });
+}
+
+function syncMinPrice() {
+  if (draftFilters.value.minPrice > draftFilters.value.maxPrice) {
+    draftFilters.value.maxPrice = draftFilters.value.minPrice;
+  }
+}
+
+function syncMaxPrice() {
+  if (draftFilters.value.maxPrice < draftFilters.value.minPrice) {
+    draftFilters.value.minPrice = draftFilters.value.maxPrice;
+  }
+}
+
+function applyFilters() {
+  appliedFilters.value = cloneFilters(draftFilters.value);
+  load();
+}
+
+function recomputeFromListings() {
+  const filtered = applyFiltersToRows(rawListings.value, appliedFilters.value);
+  mapPoints.value = buildMapPoints(filtered);
+
+  stats.value.activeListings = filtered.length;
+  const roomCounts = { entire: 0, private: 0, shared: 0, hotel: 0 };
+  filtered.forEach((x) => {
+    const type = String(x.room_type || "").toLowerCase();
+    if (type.includes("entire")) roomCounts.entire += 1;
+    else if (type.includes("private")) roomCounts.private += 1;
+    else if (type.includes("shared")) roomCounts.shared += 1;
+    else if (type.includes("hotel")) roomCounts.hotel += 1;
+  });
+  stats.value.roomCounts = roomCounts;
+
+  const prices = filtered
+    .map((x) => parsePrice(x.price))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (prices.length) {
+    const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
+    stats.value.avgPrice = avg.toFixed(0);
+  } else {
+    stats.value.avgPrice = null;
+  }
+
+  const occs = filtered
+    .map((x) => occupancyPercent(x.estimated_occupancy_l365d))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  if (occs.length) {
+    const avgOcc = occs.reduce((a, b) => a + b, 0) / occs.length;
+    stats.value.occRate = avgOcc.toFixed(0);
+  } else {
+    stats.value.occRate = null;
+  }
+
+  stats.value.anomalies = filtered.filter((x) => {
+    const occ = Number(x.estimated_occupancy_l365d);
+    const avail = Number(x.availability_365);
+    const hasOccNumber = !Number.isNaN(occ);
+    const occAnomaly = hasOccNumber && occ >= 300;
+    const checkAvail = !hasOccNumber;
+    const availAnomaly = checkAvail && !Number.isNaN(avail) && avail < 65;
+    return occAnomaly || availAnomaly;
+  }).length;
+
+  const nights = filtered
+    .map((x) => Number(x.minimum_nights))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  activity.value.avgNights = nights.length
+    ? (nights.reduce((a, b) => a + b, 0) / nights.length).toFixed(0)
+    : null;
+  activity.value.avgPrice = prices.length
+    ? (prices.reduce((a, b) => a + b, 0) / prices.length).toFixed(0)
+    : null;
+  const income = prices
+    .map((p, idx) => {
+      const rev = Number(filtered[idx]?.reviews_per_month);
+      if (!Number.isFinite(p) || !Number.isFinite(rev)) return null;
+      return p * (rev || 0);
+    })
+    .filter((n) => Number.isFinite(n));
+  activity.value.avgIncome = income.length
+    ? (income.reduce((a, b) => a + b, 0) / income.length).toFixed(0)
+    : null;
+
+  const bins = [
+    { label: "0", min: null, max: 0 },
+    { label: "1-10", min: 1, max: 10 },
+    { label: "11-20", min: 11, max: 20 },
+    { label: "21-30", min: 21, max: 30 },
+    { label: "31-40", min: 31, max: 40 },
+    { label: "41-50", min: 41, max: 50 },
+    { label: "51-60", min: 51, max: 60 },
+    { label: "61-70", min: 61, max: 70 },
+    { label: "71-80", min: 71, max: 80 },
+    { label: "81-90", min: 81, max: 90 },
+    { label: "91-100", min: 91, max: 100 },
+  ].map((b) => ({ ...b, count: 0 }));
+
+    occs.forEach((val) => {
+      if (!Number.isFinite(val) || val < 0) return;
+      for (const bin of bins) {
+        if (bin.min === null && bin.max === 0 && val === 0) {
+          bin.count += 1;
+          return;
+        }
+        if (bin.min !== null && bin.max !== null && val >= bin.min && val <= bin.max) {
+          bin.count += 1;
+          return;
+        }
+      }
+    });
+
+  const maxCount = Math.max(...bins.map((b) => b.count), 1);
+  activity.value.occBins = bins.map((b) => ({
+    ...b,
+    height: Math.max((b.count / maxCount) * 100, 2),
+  }));
+
+  const licenseCounts = { licensed: 0, unlicensed: 0, exempt: 0, pending: 0 };
+  const minNightValues = [];
+  const hostCounts = [];
+  filtered.forEach((x) => {
+    const rawLicense = String(x.license ?? "").trim();
+    if (!rawLicense) {
+      licenseCounts.unlicensed += 1;
+    } else if (/exempt/i.test(rawLicense)) {
+      licenseCounts.exempt += 1;
+    } else if (/pending|awaiting|application/i.test(rawLicense)) {
+      licenseCounts.pending += 1;
+    } else {
+      licenseCounts.licensed += 1;
+    }
+
+    const minNights = Number(x.minimum_nights);
+    if (Number.isFinite(minNights) && minNights > 0) minNightValues.push(minNights);
+
+    const hostCount = Number(x.calculated_host_listings_count);
+    if (Number.isFinite(hostCount) && hostCount > 0) hostCounts.push(hostCount);
+  });
+
+  licenseStats.value = {
+    ...licenseCounts,
+    total:
+      licenseCounts.licensed +
+      licenseCounts.unlicensed +
+      licenseCounts.exempt +
+      licenseCounts.pending,
+  };
+
+  const shortCount = minNightValues.filter((n) => n < 30).length;
+  const longCount = minNightValues.filter((n) => n >= 30).length;
+  const nightBins = [
+    { label: "1", min: 1, max: 1 },
+    { label: "2", min: 2, max: 2 },
+    { label: "3", min: 3, max: 3 },
+    { label: "4", min: 4, max: 4 },
+    { label: "5", min: 5, max: 5 },
+    { label: "6-7", min: 6, max: 7 },
+    { label: "8-14", min: 8, max: 14 },
+    { label: "15-30", min: 15, max: 30 },
+    { label: "31-60", min: 31, max: 60 },
+    { label: "61+", min: 61, max: null },
+  ].map((b) => ({ ...b, count: 0 }));
+
+  minNightValues.forEach((val) => {
+    for (const bin of nightBins) {
+      if (bin.max === null && val >= bin.min) {
+        bin.count += 1;
+        return;
+      }
+      if (val >= bin.min && val <= bin.max) {
+        bin.count += 1;
+        return;
+      }
+    }
+  });
+
+  const nightMax = Math.max(...nightBins.map((b) => b.count), 1);
+  shortTerm.value = {
+    shortCount,
+    longCount,
+    total: shortCount + longCount,
+    bins: nightBins.map((b) => ({
+      ...b,
+      height: Math.max((b.count / nightMax) * 100, 2),
+    })),
+  };
+
+  const singleCount = hostCounts.filter((n) => n === 1).length;
+  const multiCount = hostCounts.filter((n) => n > 1).length;
+  const hostBins = [
+    { label: "1", min: 1, max: 1 },
+    { label: "2", min: 2, max: 2 },
+    { label: "3", min: 3, max: 3 },
+    { label: "4", min: 4, max: 4 },
+    { label: "5+", min: 5, max: null },
+  ].map((b) => ({ ...b, count: 0 }));
+
+  hostCounts.forEach((val) => {
+    for (const bin of hostBins) {
+      if (bin.max === null && val >= bin.min) {
+        bin.count += 1;
+        return;
+      }
+      if (val >= bin.min && val <= bin.max) {
+        bin.count += 1;
+        return;
+      }
+    }
+  });
+
+  const hostMax = Math.max(...hostBins.map((b) => b.count), 1);
+  hostStats.value = {
+    singleCount,
+    multiCount,
+    total: singleCount + multiCount,
+    bins: hostBins.map((b) => ({
+      ...b,
+      height: Math.max((b.count / hostMax) * 100, 2),
+    })),
+  };
+
+  const hoodMap = new Map();
+  filtered.forEach((x) => {
+    const hood = x.neighbourhood_cleansed || x.neighbourhood;
+    if (!hood) return;
+    const price = parsePrice(x.price);
+    if (!Number.isFinite(price) || price <= 0) return;
+    const key = hood.toString();
+    if (!hoodMap.has(key)) hoodMap.set(key, { sum: 0, count: 0 });
+    const h = hoodMap.get(key);
+    h.sum += price;
+    h.count += 1;
+  });
+  const hoodsArr = Array.from(hoodMap.entries())
+    .map(([name, v]) => ({ name, avg: v.count ? v.sum / v.count : 0 }))
+    .filter((h) => h.avg > 0)
+    .sort((a, b) => b.avg - a.avg)
+    .slice(0, 5);
+  topHoods.value = hoodsArr;
+  updateMap();
+  if (mapModalOpen.value) updateModalMap();
+}
+
 
 const cityOptions = computed(() => {
   const map = new Map();
@@ -831,22 +1123,7 @@ const goAnomalies = () => {
 };
 
 const goTemporal = () => {
-  const query = { ...route.query };
-  const rooms = buildRoomTypesParam(appliedPropertyFilters);
-  if (rooms) query.rooms = rooms;
-  else delete query.rooms;
-
-  const { min, max } = appliedNormalizedPriceRange.value;
-  if (min > priceMinLimit) query.pmin = String(min);
-  else delete query.pmin;
-  if (max < priceMaxLimit) query.pmax = String(max);
-  else delete query.pmax;
-
-  router.push({ path: `/city/${props.city}/temporal`, query });
-};
-
-const goTopNeighbourhoods = () => {
-  router.push(`/city/${props.city}/top-neighbourhoods`);
+  router.push(`/city/${props.city}/temporal`);
 };
 
 function selectCity(value) {
@@ -1057,7 +1334,7 @@ async function load() {
     params.set("city", props.city);
     const quarter = route.query.quarter;
     if (quarter && quarter !== "all") {
-      params.set("quarter", quarter); // send as-is
+      params.set("quarter", quarter);
     }
     const data = await apiGet(`/listings?${params.toString()}`);
     rawListings.value = data;
@@ -1086,6 +1363,7 @@ async function load() {
 
     // Temporal occupancy per quarter
     const quarters = ["q1", "q2", "q3"];
+    const tempData = [];
     for (const q of quarters) {
       const qp = new URLSearchParams();
       qp.set("city", props.city);
@@ -1797,74 +2075,41 @@ watch(
   margin-top: 12px;
 }
 
-.price-range {
-  padding: 4px 0;
+@media (max-width: 1200px) {
+  .panels {
+    grid-template-columns: repeat(2, minmax(240px, 1fr));
+    grid-template-areas:
+      "stats stats"
+      "temporal top"
+      "map map";
+  }
 }
-.price-range-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.price-range-value {
-  font-weight: 800;
-  color: #1b2d4b;
-  font-size: 14px;
-}
-.price-slider {
-  position: relative;
-  height: 24px;
-  margin-top: 2px;
-}
-.price-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 8px;
-  border-radius: 10px;
-  background: #b6d3da;
-}
-.price-fill {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 8px;
-  border-radius: 10px;
-  background: #1f8a93;
-}
-.price-thumb {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 24px;
-  background: none;
-  pointer-events: none;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.price-thumb::-webkit-slider-thumb {
-  pointer-events: all;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #1f8a93;
-  border: 2px solid #f7fbff;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
-  -webkit-appearance: none;
-  appearance: none;
-}
-.price-thumb::-moz-range-thumb {
-  pointer-events: all;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #1f8a93;
-  border: 2px solid #f7fbff;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
-  transform: translate(-50%, -50%);
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .filters {
+    order: 2;
+  }
+  .license-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-panel {
+    max-height: none;
+  }
+  .stats-scroll {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+  .panels {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "stats"
+      "temporal"
+      "top"
+      "map";
+  }
 }
 </style>
