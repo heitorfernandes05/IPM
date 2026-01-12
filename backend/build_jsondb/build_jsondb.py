@@ -1,5 +1,7 @@
 import sys
 import json
+import math
+import re
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -24,6 +26,72 @@ ALLOWED_COLUMNS = {
     "reviews_per_month",
     "calculated_host_listings_count",
 }
+
+ALL_YEAR_KEY = "ALL YEAR"
+AVERAGE_FIELDS = {
+    "price",
+    "minimum_nights",
+    "availability_365",
+    "estimated_occupancy_l365d",
+    "reviews_per_month",
+}
+
+def to_number(value):
+    if value is None:
+        return None
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        if not np.isfinite(value):
+            return None
+        return float(value)
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        raw = raw.replace(",", ".")
+        raw = re.sub(r"[^0-9.\-]", "", raw)
+        if raw in {"", "-", ".", "-."}:
+            return None
+        try:
+            return float(raw)
+        except ValueError:
+            return None
+    return None
+
+def build_all_year_listings(city_quarters):
+    listings_by_id = {}
+    for quarter, files in city_quarters.items():
+        if quarter == ALL_YEAR_KEY:
+            continue
+        rows = files.get("listings")
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            listing_id = row.get("id")
+            if listing_id is None:
+                continue
+            entry = listings_by_id.setdefault(listing_id, {"base": row, "rows": []})
+            entry["rows"].append(row)
+
+    all_year = []
+    for listing_id, payload in listings_by_id.items():
+        base = dict(payload["base"])
+        rows = payload["rows"]
+        for field in AVERAGE_FIELDS:
+            values = []
+            for row in rows:
+                val = to_number(row.get(field))
+                if val is None or not math.isfinite(val):
+                    continue
+                values.append(val)
+            base[field] = sum(values) / len(values) if values else None
+        all_year.append(base)
+    return all_year
+
+def add_all_year(data):
+    for _country, cities in data.items():
+        for _city, quarters in cities.items():
+            all_year_listings = build_all_year_listings(quarters)
+            quarters.setdefault(ALL_YEAR_KEY, {})["listings"] = all_year_listings
 
 def load_csv(path):
     df = pd.read_csv(path)
@@ -83,6 +151,7 @@ def main():
     output_path = base_dir.parent / "db.json"
 
     db_data = collect_data(base_dir)
+    add_all_year(db_data)
 
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(db_data, f, indent=2, ensure_ascii=False)

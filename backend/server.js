@@ -3,6 +3,15 @@ const path = require("path");
 const express = require("express");
 const cors = require("cors");
 
+const ALL_YEAR_KEY = "ALL YEAR";
+const ALL_YEAR_ALIASES = new Set([
+  "all",
+  "all-year",
+  "all_year",
+  "all year",
+  ALL_YEAR_KEY.toLowerCase(),
+]);
+
 const DATA_PATH =
   process.env.DB_PATH || path.join(__dirname, "build_jsondb", "db.json");
 
@@ -14,18 +23,40 @@ function loadData() {
 const normalizeCity = (name) =>
   name ? name.toString().toLowerCase().replace(/\s+/g, "") : "";
 
-function flattenListings(db) {
+const normalizeQuarter = (value) =>
+  value ? value.toString().toLowerCase() : "";
+
+const isAllYearQuarter = (value) =>
+  ALL_YEAR_ALIASES.has(normalizeQuarter(value));
+
+function flattenListings(db, options = {}) {
+  const { quarter, preferAllYear = false, excludeAllYear = false } = options;
   const result = [];
   for (const [country, cities] of Object.entries(db || {})) {
     for (const [city, quarters] of Object.entries(cities || {})) {
-      for (const [quarter, files] of Object.entries(quarters || {})) {
+      const entries = Object.entries(quarters || {});
+      const normalizedQuarter = isAllYearQuarter(quarter) ? ALL_YEAR_KEY : quarter;
+      let selectedEntries = entries;
+
+      if (normalizedQuarter) {
+        const q = normalizeQuarter(normalizedQuarter);
+        selectedEntries = entries.filter(([key]) => normalizeQuarter(key) === q);
+      } else if (preferAllYear && quarters[ALL_YEAR_KEY]) {
+        selectedEntries = [[ALL_YEAR_KEY, quarters[ALL_YEAR_KEY]]];
+      }
+
+      if (excludeAllYear) {
+        selectedEntries = selectedEntries.filter(([key]) => key !== ALL_YEAR_KEY);
+      }
+
+      for (const [quarterKey, files] of selectedEntries) {
         for (const rows of Object.values(files || {})) {
           if (!Array.isArray(rows)) continue;
           for (const row of rows) {
             result.push({
               country,
               city,
-              quarter,
+              quarter: quarterKey,
               ...row,
             });
           }
@@ -78,8 +109,9 @@ function createApp() {
   app.use(cors());
 
   const db = loadData();
-  const listings = flattenListings(db);
-  const cityStats = buildCityStats(listings);
+  const listingsByQuarter = flattenListings(db, { excludeAllYear: true });
+  const listingsAllYear = flattenListings(db, { preferAllYear: true });
+  const cityStats = buildCityStats(listingsAllYear);
 
   app.get("/health", (_req, res) => {
     res.json({ ok: true });
@@ -87,7 +119,9 @@ function createApp() {
 
   app.get("/listings", (req, res) => {
     const { country, city, quarter, limit } = req.query;
-    let filtered = listings;
+    const useAllYear = !quarter || isAllYearQuarter(quarter);
+    const baseList = listingsAllYear.length ? listingsAllYear : listingsByQuarter;
+    let filtered = useAllYear ? baseList : listingsByQuarter;
 
     if (country) {
       const c = country.toLowerCase();
@@ -97,7 +131,7 @@ function createApp() {
       const c = normalizeCity(city);
       filtered = filtered.filter((r) => normalizeCity(r.city) === c);
     }
-    if (quarter) {
+    if (quarter && !useAllYear) {
       const q = quarter.toLowerCase();
       filtered = filtered.filter((r) => (r.quarter || "").toLowerCase() === q);
     }
