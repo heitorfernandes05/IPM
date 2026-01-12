@@ -3,7 +3,10 @@
     <AppHeader />
 
     <main class="container">
-      <h1 class="city-title">{{ cityTitle }}</h1>
+      <div class="title-row">
+        <h1 class="city-title">{{ cityTitle }}</h1>
+        <button class="compare-btn" @click="goCompare">Compare cities</button>
+      </div>
 
       <div class="metrics">
         <div class="metric-card">
@@ -46,41 +49,43 @@
       <section class="layout">
         <aside class="filters">
           <h3>Filters</h3>
-          <div class="filter-group">
-            <div class="filter-title">City</div>
-            <div class="quarter-picker">
-              <button class="chip wide selectable" @click="toggleCityOptions">
-                {{ cityTitle }}
-              </button>
-              <div v-if="showCityOptions" class="quarter-menu">
-                <button
-                  v-for="opt in cityOptions"
-                  :key="opt.value"
-                  class="quarter-option"
-                  @click="selectCity(opt.value)"
-                >
-                  {{ opt.label }}
+          <div class="filter-row">
+            <div class="filter-group compact">
+              <div class="filter-title">City</div>
+              <div class="quarter-picker">
+                <button class="chip wide selectable" @click="toggleCityOptions">
+                  {{ cityTitle }}
                 </button>
+                <div v-if="showCityOptions" class="quarter-menu">
+                  <button
+                    v-for="opt in cityOptions"
+                    :key="opt.value"
+                    class="quarter-option"
+                    @click="selectCity(opt.value)"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="filter-group">
-            <div class="filter-title">Analysis Time Window</div>
-            <div class="quarter-picker">
-              <button class="chip wide selectable" @click="toggleQuarterOptions">
-                <template v-if="currentQuarter === 'all'">All year</template>
-                <template v-else-if="currentQuarter">Quarter {{ currentQuarterLabel }}</template>
-                <template v-else>All year</template>
-              </button>
-              <div v-if="showQuarterOptions" class="quarter-menu">
-                <button
-                  v-for="opt in quarterOptions"
-                  :key="opt.value"
-                  class="quarter-option"
-                  @click="selectQuarter(opt.value)"
-                >
-                  {{ opt.label }}
+            <div class="filter-group compact">
+              <div class="filter-title">Analysis Time Window</div>
+              <div class="quarter-picker">
+                <button class="chip wide selectable" @click="toggleQuarterOptions">
+                  <template v-if="currentQuarter === 'all'">All year</template>
+                  <template v-else-if="currentQuarter">Quarter {{ currentQuarterLabel }}</template>
+                  <template v-else>All year</template>
                 </button>
+                <div v-if="showQuarterOptions" class="quarter-menu">
+                  <button
+                    v-for="opt in quarterOptions"
+                    :key="opt.value"
+                    class="quarter-option"
+                    @click="selectQuarter(opt.value)"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1331,6 +1336,12 @@ function selectQuarter(value) {
   showQuarterOptions.value = false;
 }
 
+function goCompare() {
+  const slug = normalizeCity(props.city || "");
+  if (!slug) return;
+  router.push({ name: "compare", params: { city: slug }, query: { cities: slug } });
+}
+
 function buildMapPoints(rows) {
   return (rows || [])
     .map((x) => ({
@@ -1635,6 +1646,31 @@ watch(
   font-weight: 800;
 }
 
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.compare-btn {
+  border: none;
+  border-radius: 16px;
+  background: #28848b;
+  color: #fff;
+  font-weight: 800;
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 10px 20px rgba(16, 40, 73, 0.15);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.compare-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 22px rgba(16, 40, 73, 0.18);
+}
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -1705,6 +1741,20 @@ watch(
   border-radius: 18px;
   padding: 18px 16px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
+}
+
+.filter-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 4px 0 6px;
+  flex-wrap: wrap;
+}
+
+.filter-group.compact {
+  margin: 6px 0;
+  flex: 1 1 0;
+  min-width: 160px;
 }
 
 .filters h3 {
