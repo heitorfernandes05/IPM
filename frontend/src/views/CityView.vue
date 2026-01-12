@@ -47,27 +47,27 @@
         <aside class="filters">
           <h3>Filters</h3>
           <div class="filter-group">
-            <div class="filter-title">Type of Graph</div>
-            <label><input type="checkbox" checked /> Price/night</label>
-            <label><input type="checkbox" /> Listings</label>
-            <label><input type="checkbox" /> Occupancy</label>
-          </div>
-          <div class="filter-group">
-            <div class="filter-title">Type of Property</div>
-            <label><input type="checkbox" checked /> Entire Home</label>
-            <label><input type="checkbox" /> Shared Room</label>
-            <label><input type="checkbox" checked /> Private Room</label>
-            <label><input type="checkbox" /> Hotel Room</label>
-          </div>
-          <div class="filter-group">
-            <div class="filter-title">Price Range</div>
-            <div class="chip">20€ - 200€</div>
-            <div class="slider-placeholder"></div>
+            <div class="filter-title">City</div>
+            <div class="quarter-picker">
+              <button class="chip wide selectable" @click="toggleCityOptions">
+                {{ cityTitle }}
+              </button>
+              <div v-if="showCityOptions" class="quarter-menu">
+                <button
+                  v-for="opt in cityOptions"
+                  :key="opt.value"
+                  class="quarter-option"
+                  @click="selectCity(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
           </div>
           <div class="filter-group">
             <div class="filter-title">Analysis Time Window</div>
             <div class="quarter-picker">
-              <button class="chip wide selectable" @click="showQuarterOptions = !showQuarterOptions">
+              <button class="chip wide selectable" @click="toggleQuarterOptions">
                 <template v-if="currentQuarter === 'all'">All year</template>
                 <template v-else-if="currentQuarter">Quarter {{ currentQuarterLabel }}</template>
                 <template v-else>All year</template>
@@ -84,6 +84,18 @@
               </div>
             </div>
           </div>
+          <div class="filter-group">
+            <div class="filter-title">Type of Property</div>
+            <label><input type="checkbox" checked /> Entire Home</label>
+            <label><input type="checkbox" /> Shared Room</label>
+            <label><input type="checkbox" checked /> Private Room</label>
+            <label><input type="checkbox" /> Hotel Room</label>
+          </div>
+          <div class="filter-group">
+            <div class="filter-title">Price Range</div>
+            <div class="chip">20€ - 200€</div>
+            <div class="slider-placeholder"></div>
+          </div>
           <button class="apply-btn" disabled>Apply Options</button>
         </aside>
 
@@ -95,47 +107,7 @@
                 <div class="stat-title">Room type</div>
                 <div class="room-grid">
                   <div class="room-bars">
-                    <div class="bar-item">
-                      <span>Entire home/apt</span>
-                      <div class="bar-track">
-                        <div
-                          class="bar-fill entire"
-                          :style="{ width: roomTypePerc.entire + '%' }"
-                          :title="`${roomTypeCounts.entire} entire homes/apartments`"
-                        ></div>
-                      </div>
-                    </div>
-                    <div class="bar-item">
-                      <span>Private room</span>
-                      <div class="bar-track">
-                        <div
-                          class="bar-fill private"
-                          :style="{ width: roomTypePerc.private + '%' }"
-                          :title="`${roomTypeCounts.private} private rooms`"
-                        ></div>
-                      </div>
-                    </div>
-                    <div class="bar-item">
-                      <span>Shared room</span>
-                      <div class="bar-track">
-                        <div
-                          class="bar-fill shared"
-                          :style="{ width: roomTypePerc.shared + '%' }"
-                          :title="`${roomTypeCounts.shared} shared rooms`"
-                        ></div>
-                      </div>
-                    </div>
-                    <div class="bar-item">
-                      <span>Hotel room</span>
-                      <div class="bar-track">
-                        <div
-                          class="bar-fill hotel"
-                          :style="{ width: roomTypePerc.hotel + '%' }"
-                          :title="`${roomTypeCounts.hotel} hotel rooms`"
-                        ></div>
-                      </div>
-                    </div>
-                    <div class="bar-legend">Listings</div>
+                    <VChart class="chart room-chart" :option="roomTypeOption" autoresize />
                   </div>
                   <div class="room-stats">
                     <div class="room-highlight">
@@ -175,26 +147,17 @@
                     <div class="metric-line">{{ activity.avgIncome ?? "—" }}€ <span>average income</span></div>
                   </div>
                 </div>
-                <div class="histogram">
-                  <div class="hist-y">Listings</div>
-                  <div class="hist-bars">
-                    <div v-for="(bin, idx) in activity.occBins" :key="idx" class="hist-bar">
-                      <div class="hist-fill" :style="{ height: bin.height + '%' }" :title="`${bin.count} listings`"></div>
-                      <div class="hist-label">{{ bin.label }}</div>
-                    </div>
-                  </div>
-                  <div class="hist-x">Occupancy rate ({{ periodLabel }})</div>
+                <div v-if="activity.occBins.length" class="histogram">
+                  <VChart class="chart" :option="occHistOption" autoresize />
                 </div>
+                <div v-else class="placeholder">No occupancy data</div>
               </div>
               <div class="stat-card license-card">
                 <div class="stat-title">Licenses</div>
                 <div class="license-grid">
                   <div class="license-left">
-                    <div class="license-donut" :style="{ background: licenseGradient }">
-                      <div class="license-hole">
-                        <div class="license-total">{{ licenseStats.total || "—" }}</div>
-                        <div class="license-sub">listings</div>
-                      </div>
+                    <div class="license-chart">
+                      <VChart class="chart" :option="licenseOption" autoresize />
                     </div>
                     <div class="license-legend">
                       <div class="legend-item"><span class="legend-swatch licensed"></span>licensed</div>
@@ -232,9 +195,6 @@
                     in travel demands?
                   </div>
                   <div class="activity-metrics">
-                    <div class="metric-line highlight">
-                      {{ shortTermPerc.short.toFixed(1) }}% <span>short-term rentals</span>
-                    </div>
                     <div class="metric-line">
                       {{ shortTerm.shortCount }} ({{ shortTermPerc.short.toFixed(1) }}%)
                       <span>short-term rentals</span>
@@ -246,14 +206,7 @@
                   </div>
                 </div>
                 <div v-if="shortTerm.bins.length" class="histogram min-nights-hist">
-                  <div class="hist-y">Listings</div>
-                  <div class="hist-bars">
-                    <div v-for="(bin, idx) in shortTerm.bins" :key="idx" class="hist-bar">
-                      <div class="hist-fill" :style="{ height: bin.height + '%' }" :title="`${bin.count} listings`"></div>
-                      <div class="hist-label">{{ bin.label }}</div>
-                    </div>
-                  </div>
-                  <div class="hist-x">minimum nights</div>
+                  <VChart class="chart" :option="minNightsOption" autoresize />
                 </div>
                 <div v-else class="placeholder">No minimum nights data</div>
               </div>
@@ -279,103 +232,54 @@
                   </div>
                 </div>
                 <div v-if="hostStats.bins.length" class="histogram host-hist">
-                  <div class="hist-y">Listings</div>
-                  <div class="hist-bars">
-                    <div v-for="(bin, idx) in hostStats.bins" :key="idx" class="hist-bar">
-                      <div class="hist-fill" :style="{ height: bin.height + '%' }" :title="`${bin.count} listings`"></div>
-                      <div class="hist-label">{{ bin.label }}</div>
-                    </div>
-                  </div>
-                  <div class="hist-x">listings per host</div>
+                  <VChart class="chart" :option="hostHistOption" autoresize />
                 </div>
                 <div v-else class="placeholder">No host listings data</div>
               </div>
             </div>
           </div>
 
-          <div class="panel">
+          <div class="panel temporal-panel">
             <div class="panel-header with-btn">
               <span>Temporal Analysis</span>
               <button class="view-btn panel-view" @click="goTemporal">View</button>
             </div>
-            <div v-if="temporalPoints.length" class="temporal-chart">
-              <div class="temp-left">
-                <div class="temp-y-label">Occupancy rate (%)</div>
-                <div class="temp-y-ticks">
-                  <div v-for="tick in tempTicks" :key="tick" class="temp-y-tick">
-                    {{ tick }}
-                  </div>
-                </div>
-              </div>
-              <div class="temp-plot">
-                <svg viewBox="0 0 300 120" preserveAspectRatio="none" class="temp-svg">
-                  <polyline
-                    fill="none"
-                    stroke="#5aa9b0"
-                    stroke-width="4"
-                    :points="polylinePoints"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                  <circle
-                    v-for="(p, idx) in svgPoints"
-                    :key="idx"
-                    :cx="p.x"
-                    :cy="p.y"
-                    r="5"
-                    fill="#2b6d73"
-                    stroke="#2b6d73"
-                  />
-                </svg>
-                <div class="temp-grid-lines">
-                  <div class="temp-grid-line" v-for="tick in tempTicks" :key="tick"></div>
-                </div>
-                <div class="temp-base-line"></div>
-                <div class="temp-labels">
-                  <div v-for="p in temporalPoints" :key="p.quarter" class="temp-label">
-                    {{ p.label }}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <VChart
+              v-if="temporalPoints.length"
+              class="chart temporal-chart"
+              :option="temporalOption"
+              autoresize
+            />
             <div v-else class="placeholder">falta adicionar gráfico temporal</div>
           </div>
 
-          <div class="panel">
+          <div class="panel top-hoods-panel">
             <div class="panel-header">Top 5 neighbourhoods</div>
             <div v-if="topHoods.length" class="top-hoods">
-              <div class="simple-bars" :style="{ gridTemplateColumns: hoodGridColumns }">
-                <div class="base-line"></div>
-                  <div
-                    v-for="hood in topHoods"
-                  :key="hood.name"
-                  class="simple-bar"
-                  :title="`${hood.name}: €${hood.avg.toFixed(0)}`"
-                >
-                  <div
-                    class="simple-bar-fill"
-                    :style="{ height: Math.max((hood.avg / hoodMaxScaled) * 100, 6) + '%' }"
-                  >
-                    <span class="hood-value">€{{ hood.avg.toFixed(0) }}</span>
-                  </div>
-                </div>
-              </div>
-              <div class="hood-labels" :style="{ gridTemplateColumns: hoodGridColumns }">
-                <div v-for="hood in topHoods" :key="hood.name" class="hood-label">
-                  {{ hood.name }}
-                </div>
-              </div>
-              <div class="hood-x">Top 5 neighbourhoods – Price per night (€)</div>
+              <VChart class="chart" :option="topHoodsOption" autoresize />
             </div>
             <div v-else class="placeholder">falta adicionar gráfico</div>
           </div>
 
-          <div class="panel">
+          <div class="panel map-panel">
             <div class="panel-header">Map</div>
-            <div class="placeholder">falta adicionar mapa</div>
+            <div class="map-shell" :class="{ 'is-modal-open': mapModalOpen }">
+              <div ref="mapEl" class="map-container"></div>
+              <div v-if="!mapPoints.length" class="map-overlay">No location data</div>
+            </div>
           </div>
         </div>
       </section>
+
+      <div v-if="mapModalOpen" class="map-modal" @click.self="closeMapModal">
+        <div class="map-modal-card">
+          <div class="map-modal-header">
+            <div class="map-modal-title">Map</div>
+            <button class="map-close" type="button" @click="closeMapModal">Close</button>
+          </div>
+          <div ref="modalMapEl" class="map-modal-body"></div>
+        </div>
+      </div>
 
       <p v-if="loading" class="info">Loading…</p>
       <p v-if="error" class="err">{{ error }}</p>
@@ -384,7 +288,17 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch, computed } from "vue";
+import { onMounted, ref, watch, computed, nextTick } from "vue";
+import { use } from "echarts/core";
+import { BarChart, LineChart, PieChart } from "echarts/charts";
+import { GridComponent, TooltipComponent, TitleComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
+import VChart from "vue-echarts";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import AppHeader from "../components/AppHeader.vue";
 import { apiGet } from "../services/api";
 import houseIcon from "../assets/house.svg";
@@ -392,10 +306,21 @@ import competitiveIcon from "../assets/competitive.svg";
 import homeIcon from "../assets/home.svg";
 import markIcon from "../assets/mark.svg";
 import { useRoute, useRouter } from "vue-router";
+import { useCitiesStore } from "../store/store";
+
+use([CanvasRenderer, BarChart, LineChart, PieChart, GridComponent, TooltipComponent, TitleComponent]);
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+});
 
 const props = defineProps({ city: String });
 const route = useRoute();
 const router = useRouter();
+const store = useCitiesStore();
 
 const loading = ref(false);
 const error = ref("");
@@ -433,10 +358,23 @@ const hostStats = ref({
 });
 const topHoods = ref([]);
 const temporalPoints = ref([]);
+const mapEl = ref(null);
+const modalMapEl = ref(null);
+const mapPoints = ref([]);
+const mapInstance = ref(null);
+const mapLayer = ref(null);
+const modalMapInstance = ref(null);
+const modalMapLayer = ref(null);
+const mapModalOpen = ref(false);
 
-const cityTitle = computed(() =>
-  props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
-);
+const cityTitle = computed(() => {
+  const slug = normalizeCity(props.city || "");
+  if (slug) {
+    const match = store.cityStatsList.find((c) => normalizeCity(c.city) === slug);
+    if (match?.city) return capitalizeFirst(match.city);
+  }
+  return props.city ? capitalizeFirst(props.city) : "City";
+});
 
 const totalRooms = computed(() => {
   const rc = stats.value.roomCounts;
@@ -467,25 +405,6 @@ const licensePerc = computed(() => {
     exempt: (licenseStats.value.exempt * 100) / total,
     pending: (licenseStats.value.pending * 100) / total,
   };
-});
-
-const licenseGradient = computed(() => {
-  const total = licenseStats.value.total || 0;
-  if (!total) return "#c7d4dc";
-  const segments = [
-    { color: "#2b6d73", count: licenseStats.value.licensed },
-    { color: "#e65353", count: licenseStats.value.unlicensed },
-    { color: "#f4c542", count: licenseStats.value.exempt },
-    { color: "#5b7bb5", count: licenseStats.value.pending },
-  ];
-  let current = 0;
-  const parts = segments.map((seg) => {
-    const pct = (seg.count / total) * 100;
-    const start = current;
-    current += pct;
-    return `${seg.color} ${start}% ${current}%`;
-  });
-  return `conic-gradient(${parts.join(", ")})`;
 });
 
 const shortTermPerc = computed(() => {
@@ -526,30 +445,311 @@ const periodLabel = computed(() => {
   return `Quarter ${q}`;
 });
 
-const topHoodMax = computed(() =>
-  Math.max(...topHoods.value.map((h) => h.avg || 0), 1)
-);
-const hoodYAxis = computed(() => []);
-const hoodMaxScaled = computed(() => Math.max(topHoodMax.value, 1));
-const hoodGridColumns = computed(() =>
-  topHoods.value.length ? `repeat(${topHoods.value.length}, minmax(60px, 1fr))` : "repeat(1, 1fr)"
+const axisLabelStyle = {
+  color: "#1b2d4b",
+  fontWeight: 700,
+  fontSize: 11,
+};
+
+function buildHistOption(bins, color, xLabel) {
+  const labels = (bins || []).map((b) => b.label);
+  const values = (bins || []).map((b) => b.count || 0);
+  return {
+    grid: { left: 48, right: 16, top: 16, bottom: 36 },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (params) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        return `${p.axisValue}: ${p.value} listings`;
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: { ...axisLabelStyle },
+      axisTick: { alignWithLabel: true },
+      name: xLabel,
+      nameLocation: "middle",
+      nameGap: 28,
+      nameTextStyle: { ...axisLabelStyle },
+    },
+    yAxis: {
+      type: "value",
+      name: "Listings",
+      nameLocation: "middle",
+      nameGap: 34,
+      nameTextStyle: { ...axisLabelStyle },
+      axisLabel: { ...axisLabelStyle },
+      minInterval: 1,
+      splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+    },
+    series: [
+      {
+        type: "bar",
+        data: values,
+        barMaxWidth: 28,
+        itemStyle: {
+          color,
+          borderRadius: [6, 6, 2, 2],
+        },
+      },
+    ],
+  };
+}
+
+const occHistOption = computed(() =>
+  buildHistOption(
+    activity.value.occBins,
+    "#5a93cc",
+    `Occupancy rate (${periodLabel.value})`
+  )
 );
 
-const tempTicks = [0, 20, 40, 60, 80, 100];
-const svgPoints = computed(() => {
-  if (!temporalPoints.value.length) return [];
-  const maxX = 300;
-  const maxY = 120;
-  const n = temporalPoints.value.length;
-  return temporalPoints.value.map((p, idx) => {
-    const x = (maxX / (n - 1 || 1)) * idx;
-    const y = maxY - Math.min(Math.max(p.value, 0), 100) * (maxY / 100);
-    return { x, y };
-  });
+const minNightsOption = computed(() =>
+  buildHistOption(shortTerm.value.bins, "#7fb455", "Minimum nights")
+);
+
+const hostHistOption = computed(() =>
+  buildHistOption(hostStats.value.bins, "#c8924d", "Listings per host")
+);
+
+const roomTypeOption = computed(() => {
+  const data = [
+    {
+      name: "Entire home/apt",
+      value: Number(roomTypePerc.value.entire || 0),
+      count: roomTypeCounts.value.entire || 0,
+      itemStyle: { color: "#e65353" },
+    },
+    {
+      name: "Private room",
+      value: Number(roomTypePerc.value.private || 0),
+      count: roomTypeCounts.value.private || 0,
+      itemStyle: { color: "#7fb455" },
+    },
+    {
+      name: "Shared room",
+      value: Number(roomTypePerc.value.shared || 0),
+      count: roomTypeCounts.value.shared || 0,
+      itemStyle: { color: "#f4c542" },
+    },
+    {
+      name: "Hotel room",
+      value: Number(roomTypePerc.value.hotel || 0),
+      count: roomTypeCounts.value.hotel || 0,
+      itemStyle: { color: "#5b7bb5" },
+    },
+  ];
+  return {
+    grid: { left: 80, right: 16, top: 8, bottom: 12 },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (params) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        const count = p.data?.count ?? 0;
+        return `${p.name}: ${Number(p.value).toFixed(1)}%<br/>${count} listings`;
+      },
+    },
+    xAxis: {
+      type: "value",
+      min: 0,
+      max: 100,
+      axisLabel: { show: false },
+      axisTick: { show: false },
+      axisLine: { show: false },
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "category",
+      data: data.map((d) => d.name),
+      axisLabel: {
+        ...axisLabelStyle,
+        margin: 5,
+        align: "right",
+        overflow: "truncate",
+        width: 100,
+      },
+      axisTick: { show: false },
+      axisLine: { show: false },
+    },
+    series: [
+      {
+        type: "bar",
+        data,
+        barWidth: 14,
+        showBackground: true,
+        backgroundStyle: {
+          color: "rgba(27, 45, 75, 0.12)",
+          borderRadius: [6, 6, 6, 6],
+        },
+        itemStyle: { borderRadius: [6, 6, 6, 6] },
+        label: {
+          show: true,
+          position: "right",
+          formatter: (p) => `${Number(p.value).toFixed(1)}%`,
+          color: "#1b2d4b",
+          fontWeight: 700,
+          fontSize: 11,
+        },
+      },
+    ],
+  };
 });
 
-const polylinePoints = computed(() => svgPoints.value.map((p) => `${p.x},${p.y}`).join(" "));
+const licenseOption = computed(() => {
+  const total = licenseStats.value.total || 0;
+  const data = [
+    { name: "licensed", value: licenseStats.value.licensed, itemStyle: { color: "#2b6d73" } },
+    { name: "unlicensed", value: licenseStats.value.unlicensed, itemStyle: { color: "#e65353" } },
+    { name: "exempt", value: licenseStats.value.exempt, itemStyle: { color: "#f4c542" } },
+    { name: "pending", value: licenseStats.value.pending, itemStyle: { color: "#5b7bb5" } },
+  ];
+  return {
+    tooltip: {
+      trigger: "item",
+      formatter: "{b}: {c} ({d}%)",
+    },
+    title: {
+      text: `{total|${total ? String(total) : "—"}}\n{label|listings}`,
+      left: "47%",
+      top: "47%",
+      textAlign: "center",
+      textVerticalAlign: "middle",
+      textStyle: {
+        rich: {
+          total: { color: "#1b2d4b", fontWeight: 800, fontSize: 22, lineHeight: 26 },
+          label: { color: "#1b2d4b", fontWeight: 700, fontSize: 12, lineHeight: 16 },
+        },
+      },
+    },
+    series: [
+      {
+        type: "pie",
+        radius: ["60%", "82%"],
+        center: ["50%", "50%"],
+        avoidLabelOverlap: true,
+        label: { show: false },
+        labelLine: { show: false },
+        data,
+      },
+    ],
+  };
+});
 
+const temporalOption = computed(() => {
+  const labels = temporalPoints.value.map((p) => p.label);
+  const values = temporalPoints.value.map((p) => p.value);
+  return {
+    grid: { left: 52, right: 16, top: 16, bottom: 32 },
+    tooltip: {
+      trigger: "axis",
+      formatter: (params) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        return `${p.axisValue}<br/>${p.value}%`;
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: { ...axisLabelStyle },
+      axisTick: { alignWithLabel: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: 100,
+      interval: 20,
+      name: "Occupancy rate (%)",
+      nameLocation: "middle",
+      nameGap: 40,
+      nameTextStyle: { ...axisLabelStyle },
+      axisLabel: { ...axisLabelStyle },
+      splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+    },
+    series: [
+      {
+        type: "line",
+        data: values,
+        smooth: true,
+        symbol: "circle",
+        symbolSize: 8,
+        lineStyle: { color: "#5aa9b0", width: 3 },
+        itemStyle: { color: "#2b6d73" },
+      },
+    ],
+  };
+});
+
+const topHoodsOption = computed(() => {
+  const labels = topHoods.value.map((h) => h.name);
+  const values = topHoods.value.map((h) => Number((h.avg || 0).toFixed(0)));
+  return {
+    grid: { left: 50, right: 16, top: 12, bottom: 48 },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (params) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        return `${p.axisValue}: €${p.value}`;
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: {
+        ...axisLabelStyle,
+        interval: 0,
+        formatter: (value) => String(value).split(" ").join("\n"),
+      },
+    },
+    yAxis: {
+      type: "value",
+      name: "Price per night (€)",
+      nameLocation: "middle",
+      nameGap: 40,
+      nameTextStyle: { ...axisLabelStyle },
+      axisLabel: { ...axisLabelStyle },
+      splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+    },
+    series: [
+      {
+        type: "bar",
+        data: values,
+        barMaxWidth: 36,
+        itemStyle: {
+          color: "#73b9c5",
+          borderRadius: [8, 8, 2, 2],
+        },
+      },
+    ],
+  };
+});
+
+function normalizeCity(name) {
+  return name ? name.toLowerCase().replace(/\s+/g, "") : "";
+}
+
+function capitalizeFirst(value) {
+  if (!value) return "";
+  const str = String(value);
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+
+const cityOptions = computed(() => {
+  const map = new Map();
+  store.cityStatsList.forEach((c) => {
+    const slug = normalizeCity(c.city || "");
+    if (!slug || map.has(slug)) return;
+    const label = c.city ? c.city.charAt(0).toUpperCase() + c.city.slice(1) : "Unknown";
+    map.set(slug, { label, value: slug });
+  });
+  return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+});
+
+const showCityOptions = ref(false);
 const showQuarterOptions = ref(false);
 const quarterOptions = [
   { label: "Quarter 1", value: "q1" },
@@ -558,6 +758,16 @@ const quarterOptions = [
   { label: "All year", value: "all" },
 ];
 
+const toggleCityOptions = () => {
+  showCityOptions.value = !showCityOptions.value;
+  if (showCityOptions.value) showQuarterOptions.value = false;
+};
+
+const toggleQuarterOptions = () => {
+  showQuarterOptions.value = !showQuarterOptions.value;
+  if (showQuarterOptions.value) showCityOptions.value = false;
+};
+
 const goAnomalies = () => {
   router.push(`/city/${props.city}/anomalies`);
 };
@@ -565,6 +775,13 @@ const goAnomalies = () => {
 const goTemporal = () => {
   router.push(`/city/${props.city}/temporal`);
 };
+
+function selectCity(value) {
+  if (!value) return;
+  const query = { ...route.query };
+  router.push({ path: `/city/${value}`, query });
+  showCityOptions.value = false;
+}
 
 function selectQuarter(value) {
   const query = { ...route.query };
@@ -575,6 +792,151 @@ function selectQuarter(value) {
   }
   router.push({ path: route.path, query });
   showQuarterOptions.value = false;
+}
+
+function buildMapPoints(rows) {
+  return (rows || [])
+    .map((x) => ({
+      id: x.id,
+      lat: Number(x.latitude ?? x.lagitude),
+      lng: Number(x.longitude),
+      roomType: x.room_type,
+      neighbourhood: x.neighbourhood_cleansed || x.neighbourhood,
+      price: Number(String(x.price ?? "").replace(/[^\d.]/g, "")),
+      minimumNights: Number(x.minimum_nights),
+    }))
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatListingTooltip(point) {
+  const title = point.neighbourhood ? escapeHtml(point.neighbourhood) : "Listing";
+  const room = point.roomType ? escapeHtml(point.roomType) : "—";
+  const price = Number.isFinite(point.price) ? `€${point.price.toFixed(0)}` : "—";
+  const minNights = Number.isFinite(point.minimumNights) ? point.minimumNights : "—";
+  const idLine = point.id ? `<div class="map-tooltip-line">Listing: ${escapeHtml(point.id)}</div>` : "";
+  return [
+    `<div class="map-tooltip-title">${title}</div>`,
+    idLine,
+    `<div class="map-tooltip-line">Room: ${room}</div>`,
+    `<div class="map-tooltip-line">Price: ${price}</div>`,
+    `<div class="map-tooltip-line">Min nights: ${minNights}</div>`,
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+function initMap() {
+  if (!mapEl.value || mapInstance.value) return;
+  mapInstance.value = L.map(mapEl.value, { zoomControl: true });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 18,
+  }).addTo(mapInstance.value);
+  mapLayer.value = L.layerGroup().addTo(mapInstance.value);
+  mapInstance.value.setView([0, 0], 2);
+  mapInstance.value.on("click", openMapModal);
+  updateMap();
+}
+
+function initModalMap() {
+  if (!modalMapEl.value || modalMapInstance.value) return;
+  modalMapInstance.value = L.map(modalMapEl.value, { zoomControl: true });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 18,
+  }).addTo(modalMapInstance.value);
+  modalMapLayer.value = L.layerGroup().addTo(modalMapInstance.value);
+  modalMapInstance.value.setView([0, 0], 2);
+  updateModalMap();
+}
+
+function updateMap() {
+  if (!mapInstance.value || !mapLayer.value) return;
+  mapLayer.value.clearLayers();
+  const points = mapPoints.value;
+  if (!points.length) {
+    mapInstance.value.setView([0, 0], 2);
+    return;
+  }
+  const maxMarkers = 800;
+  const step = Math.ceil(points.length / maxMarkers);
+  const sample = step > 1 ? points.filter((_, idx) => idx % step === 0) : points;
+  sample.forEach((p) => {
+    const marker = L.circleMarker([p.lat, p.lng], {
+      radius: 4,
+      fillColor: "#2c8a8d",
+      color: "#1b2d4b",
+      weight: 1,
+      opacity: 0.7,
+      fillOpacity: 0.7,
+    }).addTo(mapLayer.value);
+    marker.bindTooltip(formatListingTooltip(p), {
+      direction: "top",
+      offset: [0, -4],
+      opacity: 0.95,
+      className: "map-tooltip",
+      sticky: true,
+    });
+  });
+  const bounds = L.latLngBounds(sample.map((p) => [p.lat, p.lng]));
+  mapInstance.value.fitBounds(bounds, { padding: [20, 20], maxZoom: 13 });
+  nextTick(() => mapInstance.value?.invalidateSize());
+}
+
+function updateModalMap() {
+  if (!modalMapInstance.value || !modalMapLayer.value) return;
+  modalMapLayer.value.clearLayers();
+  const points = mapPoints.value;
+  if (!points.length) {
+    modalMapInstance.value.setView([0, 0], 2);
+    return;
+  }
+  const maxMarkers = 2000;
+  const step = Math.ceil(points.length / maxMarkers);
+  const sample = step > 1 ? points.filter((_, idx) => idx % step === 0) : points;
+  sample.forEach((p) => {
+    const marker = L.circleMarker([p.lat, p.lng], {
+      radius: 4,
+      fillColor: "#2c8a8d",
+      color: "#1b2d4b",
+      weight: 1,
+      opacity: 0.7,
+      fillOpacity: 0.7,
+    }).addTo(modalMapLayer.value);
+    marker.bindTooltip(formatListingTooltip(p), {
+      direction: "top",
+      offset: [0, -4],
+      opacity: 0.95,
+      className: "map-tooltip",
+      sticky: true,
+    });
+  });
+  const bounds = L.latLngBounds(sample.map((p) => [p.lat, p.lng]));
+  modalMapInstance.value.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+  nextTick(() => modalMapInstance.value?.invalidateSize());
+}
+
+function openMapModal() {
+  if (!mapPoints.value.length) return;
+  mapModalOpen.value = true;
+}
+
+function closeMapModal() {
+  mapModalOpen.value = false;
+  if (modalMapInstance.value) {
+    modalMapInstance.value.remove();
+    modalMapInstance.value = null;
+    modalMapLayer.value = null;
+  }
 }
 
 async function load() {
@@ -614,6 +976,7 @@ async function load() {
   };
   topHoods.value = [];
   temporalPoints.value = [];
+  mapPoints.value = [];
 
   try {
     const params = new URLSearchParams();
@@ -623,6 +986,7 @@ async function load() {
       params.set("quarter", quarter);
     }
     const data = await apiGet(`/listings?${params.toString()}`);
+    mapPoints.value = buildMapPoints(data);
 
     stats.value.activeListings = data.length;
     const roomCounts = { entire: 0, private: 0, shared: 0, hotel: 0 };
@@ -863,6 +1227,8 @@ async function load() {
       tempData.push({ quarter: q, label: labelMap[q] || q.toUpperCase(), value: Number(avgQ.toFixed(1)) });
     }
     temporalPoints.value = tempData;
+    updateMap();
+    if (mapModalOpen.value) updateModalMap();
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -870,10 +1236,31 @@ async function load() {
   }
 }
 
-onMounted(load);
+onMounted(async () => {
+  await nextTick();
+  initMap();
+  load();
+  store.loadCityStats().catch((e) => {
+    console.error("Erro ao carregar city stats", e);
+  });
+});
+
+watch(
+  () => mapModalOpen.value,
+  async (isOpen) => {
+    if (!isOpen) return;
+    await nextTick();
+    initModalMap();
+    updateModalMap();
+    nextTick(() => modalMapInstance.value?.invalidateSize());
+  }
+);
 watch(
   () => props.city,
-  () => load()
+  () => {
+    showCityOptions.value = false;
+    load();
+  }
 );
 
 watch(
@@ -893,10 +1280,11 @@ watch(
 .page {
   min-height: 100vh;
   background: #f6fbfb;
+  overflow-x: hidden;
 }
 
 .container {
-  max-width: 1200px;
+  max-width: 100%;
   margin: 0 auto;
   padding: 28px 24px 48px;
 }
@@ -911,7 +1299,7 @@ watch(
 .metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 14px;
+  gap: 28px;
   margin-bottom: 18px;
 }
 
@@ -920,7 +1308,7 @@ watch(
   color: #eef5f5;
   border-radius: 18px;
   padding: 12px 16px;
-  box-shadow: 0 14px 28px rgba(31, 120, 130, 0.25);
+  box-shadow: 0 0 28px 7px rgba(31, 120, 130, 0.25);
 }
 
 .metric-header {
@@ -1008,6 +1396,7 @@ watch(
   background: #e1f0f2;
   border-radius: 12px;
   font-weight: 700;
+  color: #1b2d4b;
 }
 
 .chip.wide {
@@ -1035,19 +1424,24 @@ watch(
   position: absolute;
   top: 44px;
   left: 0;
-  background: #d7e6ec;
+  background: rgba(195, 225, 233, 0.45);
+  backdrop-filter: blur(20px);
   border-radius: 12px;
-  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.18);
-  min-width: 160px;
+  box-shadow: 0 18px 36px rgba(16, 40, 73, 0.25), inset 0 0 20px 10px rgba(255, 255, 255, 0.31);
+  width: auto;
   z-index: 5;
   padding: 6px;
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .quarter-option {
   display: block;
-  width: 100%;
+  width: 160px;
   text-align: left;
-  background: rgba(115, 185, 197, 0.8);
+  background: rgba(99, 164, 175, 0.6);
+  box-shadow: inset 0 0 12px 4px rgba(255, 255, 255, 0.25), 0 0 4px 1px rgba(16, 40, 73, 0.18);;
+  backdrop-filter: blur(10px);
   border: none;
   border-radius: 10px;
   padding: 8px 10px;
@@ -1078,7 +1472,10 @@ watch(
 
 .panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: minmax(280px, 1.15fr) minmax(240px, 1fr) minmax(240px, 1fr);
+  grid-template-areas:
+    "stats temporal top"
+    "stats map map";
   gap: 14px;
 }
 
@@ -1091,16 +1488,37 @@ watch(
 }
 
 .stats-panel {
-  max-height: 500px;
+  grid-area: stats;
+  max-height: 100%;
+}
+
+.temporal-panel {
+  grid-area: temporal;
+  display: flex;
+  flex-direction: column;
+  max-height: 400px;
+}
+
+.top-hoods-panel {
+  grid-area: top;
+  display: flex;
+  flex-direction: column;
+  max-height: 400px;
+}
+
+.map-panel {
+  grid-area: map;
+  height: 100%;
+  min-height: 350px;
 }
 
 .stats-scroll {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-height: 400px;
+  gap: 16px;
+  max-height: 60vh;
   overflow-y: auto;
-  padding-right: 8px;
+  padding: 8px;
   border-radius: 14px;
 }
 
@@ -1129,173 +1547,22 @@ watch(
   background: #f5f8fa;
   border-radius: 14px;
   padding: 12px;
+  box-sizing: border-box;
+  flex: 1;
 }
 
-.simple-bars {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
-  align-items: end;
-  gap: 8px;
-  height: 200px;
-  padding: 25px 0 0;
-}
-
-.base-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: rgba(0, 0, 0, 0.15);
-}
-
-.simple-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  height: 100%;
-}
-
-.simple-bar-fill {
+.chart {
   width: 100%;
-  background: #73b9c5;
-  border-radius: 10px 10px 4px 4px;
-  position: relative;
-  min-height: 24px;
-}
-
-.hood-value {
-  position: absolute;
-  top: -20px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 12px;
-  color: #1b2d4b;
-  font-weight: 800;
-}
-
-.hood-labels {
-  display: grid;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.hood-label {
-  font-size: 12px;
-  text-align: center;
-  color: #1b2d4b;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.hood-x {
-  margin-top: 8px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 800;
-  color: #1b2d4b;
+  height: 100%;
+  max-height: 400px;
 }
 
 .temporal-chart {
-  position: relative;
   background: #f5f8fa;
   border-radius: 14px;
   padding: 10px;
-  height: 200px;
-  display: grid;
-  grid-template-columns: 32px 1fr;
-  column-gap: 8px;
-}
-
-.temp-left {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  position: relative;
-}
-
-.temp-plot {
-  position: relative;
-}
-
-.temp-svg {
-  position: absolute;
-  inset: 12px 8px 36px 0;
-  width: calc(100% - 8px);
-  height: calc(100% - 48px);
-}
-
-.temp-base-line {
-  position: absolute;
-  left: 0;
-  right: 8px;
-  bottom: 34px;
-  height: 2px;
-  background: rgba(0, 0, 0, 0.12);
-}
-
-.temp-grid-lines {
-  position: absolute;
-  left: 0;
-  right: 8px;
-  bottom: 34px;
-  top: 12px;
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: space-between;
-}
-
-.temp-grid-line {
-  height: 2px;
-  background: rgba(0, 0, 0, 0.1);
-}
-
-.temp-labels {
-  position: absolute;
-  bottom: 6px;
-  left: 0;
-  right: 8px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  text-align: center;
-  font-weight: 800;
-  color: #1b2d4b;
-}
-
-.temp-label {
-  font-size: 12px;
-}
-
-.temp-y-label {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-60%, -90%) rotate(-90deg);
-  font-size: 12px;
-  font-weight: 800;
-  color: #1b2d4b;
-  white-space: nowrap;
-}
-
-.temp-y-ticks {
-  position: absolute;
-  top: 12px;
-  bottom: 34px;
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: space-between;
-  align-items: flex-end;
-}
-
-.temp-y-tick {
-  font-size: 11px;
-  color: #1b2d4b;
-  font-weight: 700;
+  box-sizing: border-box;
+  flex: 1;
 }
 
 .room-grid {
@@ -1309,43 +1576,9 @@ watch(
   background: #f5f8fa;
   border-radius: 12px;
   padding: 10px;
+  height: 220px;
+  box-sizing: border-box;
 }
-
-.bar-item {
-  margin-bottom: 8px;
-}
-
-.bar-item span {
-  display: block;
-  font-size: 13px;
-  margin-bottom: 4px;
-  font-weight: 700;
-}
-
-.bar-track {
-  height: 12px;
-  background: #d0dbe3;
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  border-radius: 10px;
-}
-
-.bar-legend {
-  margin-top: 6px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1b2d4b;
-}
-
-.bar-fill.entire { background: #e65353; }
-.bar-fill.private { background: #7fb455; }
-.bar-fill.shared { background: #f4c542; }
-.bar-fill.hotel { background: #5b7bb5; }
 
 .room-stats {
   display: flex;
@@ -1414,33 +1647,9 @@ watch(
   gap: 10px;
 }
 
-.license-donut {
-  width: 150px;
-  height: 150px;
-  border-radius: 50%;
-  background: #c7d4dc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.license-hole {
-  width: 92px;
-  height: 92px;
-  border-radius: 50%;
-  background: #f5f8fa;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 4px;
-}
-
-.license-total {
-  font-size: 22px;
-  font-weight: 800;
-  color: #1b2d4b;
+.license-chart {
+  width: 160px;
+  height: 160px;
 }
 
 .license-legend {
@@ -1498,19 +1707,6 @@ watch(
   font-weight: 600;
 }
 
-.min-nights-hist .hist-fill {
-  background: #7fb455;
-}
-
-.min-nights-hist .hist-bars,
-.host-hist .hist-bars {
-  padding-bottom: 2px;
-}
-
-.host-hist .hist-fill {
-  background: #c8924d;
-}
-
 .short-card .activity-metrics,
 .host-card .activity-metrics {
   align-self: start;
@@ -1522,74 +1718,10 @@ watch(
   margin-top: 12px;
   background: #f5f8fa;
   border-radius: 14px;
-  padding: 12px 8px 8px;
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  grid-template-rows: minmax(180px, 1fr) auto;
-  gap: 4px;
-  align-items: stretch;
-  min-height: 240px;
+  padding: 12px;
   height: 240px;
-}
-
-.hist-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  height: 100%;
-  min-width: 18px;
-}
-
-.hist-bars {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-  height: 100%;
-  overflow-x: auto;
-  padding: 0 10px 12px;
-  border-left: 2px solid rgba(27, 45, 75, 0.55);
-  border-bottom: 2px solid rgba(27, 45, 75, 0.55);
-}
-
-.hist-fill {
-  width: 70%;
-  background: #5a93cc;
-  border-radius: 6px 6px 2px 2px;
-  transition: opacity 120ms ease;
-}
-
-.hist-fill:hover {
-  opacity: 0.8;
-}
-
-.hist-label {
-  margin-top: 4px;
-  font-size: 10px;
-  text-align: center;
-  color: #1b2d4b;
-}
-
-.hist-y {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-  font-size: 11px;
-  color: #1b2d4b;
-  font-weight: 700;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-}
-
-.hist-x {
-  grid-column: 1 / -1;
-  margin-top: 2px;
-  text-align: center;
-  font-size: 11px;
-  color: #1b2d4b;
-  font-weight: 700;
+  min-height: 240px;
+  box-sizing: border-box;
 }
 
 .panel-header {
@@ -1610,6 +1742,113 @@ watch(
   font-size: 12px;
   padding: 6px 12px;
   border-radius: 12px;
+}
+
+.map-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-shell {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #d7e6ec;
+}
+
+.map-shell.is-modal-open {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.map-container {
+  width: 100%;
+  height: 100%;
+}
+
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #38506b;
+  font-weight: 700;
+  background: rgba(215, 230, 236, 0.75);
+  z-index: 3;
+}
+
+.map-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 30, 45, 0.4);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 24px;
+}
+
+.map-modal-card {
+  width: min(1000px, 92vw);
+  height: min(700px, 84vh);
+  background: #f6fbfb;
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgba(16, 40, 73, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.map-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #d7e6ec;
+  color: #1b2d4b;
+}
+
+.map-modal-title {
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.map-close {
+  border: none;
+  background: #2c8a8d;
+  color: #fff;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.map-modal-body {
+  flex: 1;
+}
+
+:deep(.leaflet-tooltip.map-tooltip) {
+  background: #f6fbfb;
+  color: #1b2d4b;
+  border: 1px solid rgba(27, 45, 75, 0.2);
+  border-radius: 10px;
+  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.18);
+  padding: 6px 8px;
+}
+
+:deep(.leaflet-tooltip.map-tooltip .map-tooltip-title) {
+  font-weight: 800;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+:deep(.leaflet-tooltip.map-tooltip .map-tooltip-line) {
+  font-weight: 600;
+  font-size: 11px;
 }
 
 .placeholder {
@@ -1634,6 +1873,16 @@ watch(
   margin-top: 12px;
 }
 
+@media (max-width: 1200px) {
+  .panels {
+    grid-template-columns: repeat(2, minmax(240px, 1fr));
+    grid-template-areas:
+      "stats stats"
+      "temporal top"
+      "map map";
+  }
+}
+
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: 1fr;
@@ -1651,6 +1900,14 @@ watch(
     max-height: none;
     overflow-y: visible;
     padding-right: 0;
+  }
+  .panels {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "stats"
+      "temporal"
+      "top"
+      "map";
   }
 }
 </style>
