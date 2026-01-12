@@ -91,10 +91,12 @@
           </div>
           <div class="filter-group">
             <div class="filter-title">Type of Property</div>
-            <label><input type="checkbox" v-model="draftFilters.roomTypes.entire" /> Entire Home</label>
-            <label><input type="checkbox" v-model="draftFilters.roomTypes.shared" /> Shared Room</label>
-            <label><input type="checkbox" v-model="draftFilters.roomTypes.private" /> Private Room</label>
-            <label><input type="checkbox" v-model="draftFilters.roomTypes.hotel" /> Hotel Room</label>
+            <div class="room-type-grid">
+              <label><input type="checkbox" v-model="draftFilters.roomTypes.entire" /> Entire Home</label>
+              <label><input type="checkbox" v-model="draftFilters.roomTypes.shared" /> Shared Room</label>
+              <label><input type="checkbox" v-model="draftFilters.roomTypes.private" /> Private Room</label>
+              <label><input type="checkbox" v-model="draftFilters.roomTypes.hotel" /> Hotel Room</label>
+            </div>
           </div>
           <div class="filter-group">
             <div class="filter-title">Price Range</div>
@@ -119,26 +121,38 @@
           </div>
 
           <div class="filter-group">
-            <div class="filter-title">Neighbourhoods</div>
-            <div v-if="neighbourhoodOptions.length" class="neighbourhood-list">
-              <label
-                v-for="opt in neighbourhoodOptions"
-                :key="opt.value"
-                class="neighbourhood-item"
+            <div class="filter-title-row">
+              <div class="filter-title">Neighbourhoods</div>
+              <button
+                class="chip selectable toggle-chip"
+                type="button"
+                @click="neighbourhoodOpen = !neighbourhoodOpen"
               >
-                <input
-                  type="checkbox"
-                  :value="opt.value"
-                  v-model="draftFilters.neighbourhoods"
-                />
-                {{ opt.label }}
-              </label>
+                {{ neighbourhoodOpen ? "Hide" : "Show" }}
+              </button>
             </div>
-            <div v-else class="neighbourhood-empty">No neighbourhood data</div>
+            <div class="neighbourhood-box" :class="{ collapsed: !neighbourhoodOpen }">
+              <div v-if="neighbourhoodOptions.length" class="neighbourhood-list">
+                <label
+                  v-for="opt in neighbourhoodOptions"
+                  :key="opt.value"
+                  class="neighbourhood-item"
+                >
+                  <input
+                    type="checkbox"
+                    :value="opt.value"
+                    v-model="draftFilters.neighbourhoods"
+                  />
+                  {{ opt.label }}
+                </label>
+              </div>
+              <div v-else class="neighbourhood-empty">No neighbourhood data</div>
+            </div>
             <div class="filter-hint">Select one or more neighbourhoods, or leave empty for all.</div>
             <button
               v-if="draftFilters.neighbourhoods.length"
               class="chip selectable"
+              type="button"
               @click="draftFilters.neighbourhoods = []"
             >
               Clear neighbourhoods
@@ -455,6 +469,7 @@ const temporalChartRef = ref(null);
 const topHoodsChartRef = ref(null);
 const rawListings = ref([]);
 const priceLimits = ref({ min: 0, max: 0 });
+const neighbourhoodOpen = ref(true);
 const draftFilters = ref({
   roomTypes: { entire: true, private: true, shared: true, hotel: true },
   minPrice: 0,
@@ -1806,10 +1821,38 @@ watch(
   margin-bottom: 6px;
 }
 
+.filter-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.toggle-chip {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
 .filter-group label {
   display: block;
   font-weight: 600;
   margin: 4px 0;
+}
+
+.neighbourhood-box {
+  margin-top: 6px;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 12px;
+  padding: 6px 8px;
+  max-height: 220px;
+  overflow: hidden;
+  transition: max-height 160ms ease;
+}
+
+.neighbourhood-box.collapsed {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .neighbourhood-list {
@@ -2093,7 +2136,7 @@ watch(
 
 .room-grid {
   display: grid;
-  grid-template-columns: 1fr; 
+  grid-template-columns: 2fr 1fr;
   gap: 12px;
   align-items: start;
 }
@@ -2279,7 +2322,7 @@ watch(
   border-radius: 12px;
   overflow: hidden;
   background: #d7e6ec;
-  min-height: 300px; /* Altura mínima de segurança */
+  min-height: 250px; /* Altura mínima de segurança */
 }
 
 .map-shell.is-modal-open {

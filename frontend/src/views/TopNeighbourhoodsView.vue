@@ -388,7 +388,8 @@ onMounted(load);
   background: #f8fbfd;
   border-radius: 16px;
   padding: 14px;
-  min-height: 420px;
+  height: 100%;
+  min-height: 520px;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
 }
 
