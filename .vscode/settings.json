@@ -1,0 +1,8 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "/^cd /home/henrique/code/3ano/1semestre/ipm/projeto/ipm-2526-1s-ipm_grupo33/backend && node server\\.js$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}
