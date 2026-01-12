@@ -111,7 +111,33 @@
                 @input="syncMaxPrice"
               />
             </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-title">Neighbourhoods</div>
+            <div v-if="neighbourhoodOptions.length" class="neighbourhood-list">
+              <label
+                v-for="opt in neighbourhoodOptions"
+                :key="opt.value"
+                class="neighbourhood-item"
+              >
+                <input
+                  type="checkbox"
+                  :value="opt.value"
+                  v-model="draftFilters.neighbourhoods"
+                />
+                {{ opt.label }}
+              </label>
+            </div>
+            <div v-else class="neighbourhood-empty">No neighbourhood data</div>
             <div class="filter-hint">Select one or more neighbourhoods, or leave empty for all.</div>
+            <button
+              v-if="draftFilters.neighbourhoods.length"
+              class="chip selectable"
+              @click="draftFilters.neighbourhoods = []"
+            >
+              Clear neighbourhoods
+            </button>
           </div>
           <button class="apply-btn" :disabled="!hasPendingFilters" @click="applyFilters">
             Apply Filters
@@ -293,7 +319,13 @@
           </div>
 
           <div class="panel top-hoods-panel">
-            <div class="panel-header">Top 5 neighbourhoods</div>
+            <div class="panel-header with-btn">
+              <span>Top 5 neighbourhoods</span>
+              <div>
+                <button class="view-btn panel-view" @click="goTopNeighbourhoods">View</button>
+                <button class="view-btn panel-view" @click="exportPdf('top-hoods')">Export (PDF)</button>
+              </div>
+            </div>
             <div v-if="topHoods.length" class="top-hoods">
               <VChart ref="topHoodsChartRef" class="chart" :option="topHoodsOption" autoresize />
             </div>
@@ -409,17 +441,26 @@ const mapLayer = ref(null);
 const modalMapInstance = ref(null);
 const modalMapLayer = ref(null);
 const mapModalOpen = ref(false);
+const roomChartRef = ref(null);
+const occHistRef = ref(null);
+const licenseChartRef = ref(null);
+const minNightsChartRef = ref(null);
+const hostHistChartRef = ref(null);
+const temporalChartRef = ref(null);
+const topHoodsChartRef = ref(null);
 const rawListings = ref([]);
 const priceLimits = ref({ min: 0, max: 0 });
 const draftFilters = ref({
   roomTypes: { entire: true, private: true, shared: true, hotel: true },
   minPrice: 0,
   maxPrice: 0,
+  neighbourhoods: [],
 });
 const appliedFilters = ref({
   roomTypes: { entire: true, private: true, shared: true, hotel: true },
   minPrice: 0,
   maxPrice: 0,
+  neighbourhoods: [],
 });
 const lastCity = ref("");
 
@@ -509,7 +550,16 @@ const hasPendingFilters = computed(() => {
     d.roomTypes.private !== a.roomTypes.private ||
     d.roomTypes.shared !== a.roomTypes.shared ||
     d.roomTypes.hotel !== a.roomTypes.hotel;
-  return typesChanged || d.minPrice !== a.minPrice || d.maxPrice !== a.maxPrice;
+
+  const priceChanged = d.minPrice !== a.minPrice || d.maxPrice !== a.maxPrice;
+
+  const hoodSetD = new Set((d.neighbourhoods || []).map(normalizeNeighbourhood));
+  const hoodSetA = new Set((a.neighbourhoods || []).map(normalizeNeighbourhood));
+  const hoodsChanged =
+    hoodSetD.size !== hoodSetA.size ||
+    Array.from(hoodSetD).some((h) => !hoodSetA.has(h));
+
+  return typesChanged || priceChanged || hoodsChanged;
 });
 
 const formattedPriceRange = computed(() => {
@@ -818,7 +868,9 @@ function normalizeCity(name) {
 }
 
 function parsePrice(value) {
-  const num = Number(String(value ?? "").replace(/[^\d.]/g, ""));
+  const cleaned = String(value ?? "").replace(/[^\d.]/g, "");
+  if (!cleaned.trim()) return null;
+  const num = Number(cleaned);
   return Number.isFinite(num) ? num : null;
 }
 
@@ -838,11 +890,16 @@ function normalizeRoomType(value) {
   return "other";
 }
 
+function normalizeNeighbourhood(value) {
+  return value ? value.toString().toLowerCase() : "";
+}
+
 function cloneFilters(source) {
   return {
     roomTypes: { ...source.roomTypes },
     minPrice: source.minPrice,
     maxPrice: source.maxPrice,
+    neighbourhoods: [...(source.neighbourhoods || [])],
   };
 }
 
@@ -851,22 +908,40 @@ function clampFilters(filters, limits) {
   const max = Number.isFinite(filters.maxPrice) ? filters.maxPrice : limits.max;
   const clampedMin = Math.min(Math.max(min, limits.min), limits.max);
   const clampedMax = Math.min(Math.max(max, limits.min), limits.max);
+  const allowedHoods = new Set((neighbourhoodOptions.value || []).map((o) => normalizeNeighbourhood(o.value)));
+  const safeHoods = (filters.neighbourhoods || []).map(normalizeNeighbourhood).filter((h) => allowedHoods.has(h));
   return {
     roomTypes: { ...filters.roomTypes },
     minPrice: Math.min(clampedMin, clampedMax),
     maxPrice: Math.max(clampedMin, clampedMax),
+    neighbourhoods: safeHoods,
   };
 }
 
 function applyFiltersToRows(rows, filters) {
   const min = filters.minPrice;
   const max = filters.maxPrice;
+  const hoodSet = new Set((filters.neighbourhoods || []).map(normalizeNeighbourhood));
+  const hasHoodFilter = hoodSet.size > 0;
+  const hasPriceWindow =
+    Number.isFinite(min) &&
+    Number.isFinite(max) &&
+    (min > priceLimits.value.min || max < priceLimits.value.max);
   return (rows || []).filter((x) => {
     const typeKey = normalizeRoomType(x.room_type);
     if (!filters.roomTypes[typeKey]) return false;
     const price = parsePrice(x.price);
-    if (!Number.isFinite(price)) return false;
-    return price >= min && price <= max;
+    if (Number.isFinite(price)) {
+      if (price < min || price > max) return false;
+    } else if (hasPriceWindow) {
+      // If user narrowed the price window, drop listings without price.
+      return false;
+    }
+    if (hasHoodFilter) {
+      const hood = normalizeNeighbourhood(x.neighbourhood_cleansed || x.neighbourhood);
+      if (!hood || !hoodSet.has(hood)) return false;
+    }
+    return true;
   });
 }
 
@@ -1173,6 +1248,10 @@ const goTemporal = () => {
   router.push(`/city/${props.city}/temporal`);
 };
 
+const goTopNeighbourhoods = () => {
+  router.push(`/city/${props.city}/top-neighbourhoods`);
+};
+
 const getChartInstance = (chartRef) => {
   const comp = chartRef?.value;
   return (
@@ -1450,7 +1529,7 @@ async function load() {
       .map((x) => parsePrice(x.price))
       .filter((n) => Number.isFinite(n) && n > 0);
     const minPrice = pricesAll.length ? Math.floor(Math.min(...pricesAll)) : 0;
-    const maxPrice = pricesAll.length ? Math.ceil(Math.max(...pricesAll)) : 0;
+    const maxPrice = pricesAll.length ? Math.ceil(Math.max(...pricesAll)) : 1000;
     priceLimits.value = { min: minPrice, max: maxPrice };
 
     if (props.city && props.city !== lastCity.value) {
@@ -1458,6 +1537,7 @@ async function load() {
         roomTypes: { entire: true, private: true, shared: true, hotel: true },
         minPrice,
         maxPrice,
+        neighbourhoods: [],
       };
       draftFilters.value = cloneFilters(base);
       appliedFilters.value = cloneFilters(base);
@@ -1545,7 +1625,7 @@ watch(
 .container {
   max-width: 100%;
   margin: 0 auto;
-  padding: 28px 24px 48px;
+  padding: 2px 24px 40px;
 }
 
 .city-title {
