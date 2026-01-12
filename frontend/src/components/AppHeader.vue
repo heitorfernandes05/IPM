@@ -3,12 +3,53 @@
     <div class="brand" @click="$router.push('/')">InsideAirbnb</div>
 
     <nav class="nav">
-      <RouterLink to="/">Home</RouterLink>
+      <RouterLink to="/" active-class="" exact-active-class="router-link-active">Home</RouterLink>
+      <RouterLink
+        :to="citiesPath"
+        active-class=""
+        exact-active-class=""
+        :class="{ 'router-link-active': isCitiesActive }"
+      >
+        Cities
+      </RouterLink>
       <RouterLink to="/donate">Donate</RouterLink>
       <RouterLink to="/about">About us</RouterLink>
     </nav>
   </header>
 </template>
+
+<script setup>
+import { computed, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+
+const route = useRoute();
+const lastCity = ref(
+  typeof window !== "undefined" ? window.localStorage.getItem("lastCity") || "" : ""
+);
+
+const isCitiesActive = computed(() => route.path.startsWith("/city/"));
+watch(
+  () => route.params.city,
+  (city) => {
+    if (typeof city === "string" && city) {
+      lastCity.value = city;
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("lastCity", city);
+      }
+    }
+  },
+  { immediate: true }
+);
+const citiesPath = computed(() => {
+  if (typeof route.params?.city === "string" && route.params.city) {
+    return `/city/${route.params.city}`;
+  }
+  if (lastCity.value) {
+    return `/city/${lastCity.value}`;
+  }
+  return "/";
+});
+</script>
 
 <style scoped>
 .topbar {
@@ -21,7 +62,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 18px 32px rgba(31, 120, 130, 0.35);
+  box-shadow: 0 0 32px 8px rgba(31, 120, 130, 0.35);
 }
 
 .brand {

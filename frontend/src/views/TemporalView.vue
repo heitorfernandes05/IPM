@@ -10,45 +10,7 @@
 
       <div class="content">
         <section class="chart-card">
-          <div v-if="points.length" class="chart">
-            <div class="y-axis">
-              <div class="y-label">Occupancy rate (%)</div>
-              <div class="y-ticks">
-                <div v-for="tick in yTicks" :key="tick" class="y-tick">
-                  <span>{{ tick }}</span>
-                  <div class="tick-line"></div>
-                </div>
-              </div>
-            </div>
-            <div class="plot-area">
-              <svg viewBox="0 0 400 200" preserveAspectRatio="none" class="line-svg">
-                <polyline
-                  fill="none"
-                  stroke="#5aa9b0"
-                  stroke-width="4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  :points="polylinePoints"
-                />
-                <circle
-                  v-for="(p, idx) in svgPoints"
-                  :key="idx"
-                  :cx="p.x"
-                  :cy="p.y"
-                  r="6"
-                  fill="#2b6d73"
-                  stroke="#2b6d73"
-                />
-              </svg>
-              <div class="grid-lines">
-                <div v-for="tick in yTicks" :key="tick" class="grid-line"></div>
-              </div>
-              <div class="base-line"></div>
-              <div class="x-labels">
-                <div v-for="p in points" :key="p.quarter" class="x-label">{{ p.label }}</div>
-              </div>
-            </div>
-          </div>
+          <VChart v-if="points.length" class="chart" :option="temporalOption" autoresize />
           <div v-else class="placeholder">Loading temporal data…</div>
         </section>
 
@@ -80,7 +42,7 @@
 
       <div class="actions">
         <button class="nav-btn" @click="goBack">
-          <span class="arrow">←</span>
+          <span class="arrow">⬅</span>
           Back to city overview
         </button>
         <button class="nav-btn secondary" @click="generateReport">
@@ -95,9 +57,16 @@
 
 <script setup>
 import { onMounted, ref, computed } from "vue";
+import { use } from "echarts/core";
+import { LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
+import VChart from "vue-echarts";
 import AppHeader from "../components/AppHeader.vue";
 import { apiGet } from "../services/api";
 import { useRoute, useRouter } from "vue-router";
+
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
 const props = defineProps({ city: String });
 const router = useRouter();
@@ -110,24 +79,55 @@ const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
 );
 
-const yTicks = [0, 20, 40, 60, 80, 100];
-const maxY = computed(() => Math.max(100, ...points.value.map((p) => p.value)));
+const axisLabelStyle = {
+  color: "#1b2d4b",
+  fontWeight: 700,
+  fontSize: 11,
+};
 
-const svgPoints = computed(() => {
-  if (!points.value.length) return [];
-  const w = 400;
-  const h = 200;
-  const n = points.value.length;
-  const maxVal = maxY.value || 1;
-  return points.value.map((p, idx) => {
-    const x = (w / (n - 1 || 1)) * idx;
-    const clamped = Math.max(0, Math.min(p.value, maxVal));
-    const y = h - (clamped / maxVal) * h;
-    return { x, y };
-  });
+const temporalOption = computed(() => {
+  const labels = points.value.map((p) => p.label);
+  const values = points.value.map((p) => p.value);
+  return {
+    grid: { left: 56, right: 16, top: 16, bottom: 32 },
+    tooltip: {
+      trigger: "axis",
+      formatter: (params) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        return `${p.axisValue}<br/>${p.value}%`;
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: { ...axisLabelStyle },
+      axisTick: { alignWithLabel: true },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: 100,
+      interval: 20,
+      name: "Occupancy rate (%)",
+      nameLocation: "middle",
+      nameGap: 40,
+      nameTextStyle: { ...axisLabelStyle },
+      axisLabel: { ...axisLabelStyle },
+      splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+    },
+    series: [
+      {
+        type: "line",
+        data: values,
+        smooth: true,
+        symbol: "circle",
+        symbolSize: 8,
+        lineStyle: { color: "#5aa9b0", width: 3 },
+        itemStyle: { color: "#2b6d73" },
+      },
+    ],
+  };
 });
-
-const polylinePoints = computed(() => svgPoints.value.map((p) => `${p.x},${p.y}`).join(" "));
 
 async function load() {
   error.value = "";
@@ -195,116 +195,22 @@ onMounted(load);
   grid-template-columns: 2fr 1fr;
   gap: 16px;
   align-items: start;
+  margin-bottom: 48px;
 }
 
 .chart-card {
   background: #f8fbfd;
   border-radius: 16px;
   padding: 14px;
+  height: 100%;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
 }
 
 .chart {
-  display: grid;
-  grid-template-columns: 50px 1fr;
-  gap: 10px;
-  align-items: stretch;
-}
-
-.y-axis {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.y-label {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-90deg);
-  font-weight: 800;
-  color: #1b2d4b;
-  white-space: nowrap;
-}
-
-.y-ticks {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: space-between;
-  height: 200px;
-}
-
-.y-tick {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #1b2d4b;
-  font-weight: 700;
-}
-
-.tick-line {
-  flex: 1;
-  height: 2px;
-  background: rgba(0, 0, 0, 0.15);
-}
-
-.plot-area {
-  position: relative;
-  height: 260px;
+  width: 100%;
+  height: 100%;
   background: #f5f8fa;
   border-radius: 14px;
-  overflow: hidden;
-}
-
-.line-svg {
-  position: absolute;
-  inset: 18px 10px 46px 6px;
-  width: calc(100% - 16px);
-  height: calc(100% - 64px);
-}
-
-.grid-lines {
-  position: absolute;
-  top: 18px;
-  bottom: 46px;
-  left: 6px;
-  right: 10px;
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: space-between;
-}
-
-.grid-line {
-  height: 2px;
-  background: rgba(0, 0, 0, 0.12);
-}
-
-.base-line {
-  position: absolute;
-  left: 6px;
-  right: 10px;
-  bottom: 44px;
-  height: 2px;
-  background: rgba(0, 0, 0, 0.25);
-}
-
-.x-labels {
-  position: absolute;
-  left: 6px;
-  right: 10px;
-  bottom: 14px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  text-align: center;
-  font-weight: 800;
-  color: #1b2d4b;
-}
-
-.x-label {
-  font-size: 13px;
 }
 
 .options-card {
