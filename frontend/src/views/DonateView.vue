@@ -41,7 +41,7 @@ import AppHeader from "../components/AppHeader.vue";
 }
 
 .content {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px;
   position: relative;
@@ -115,7 +115,8 @@ import AppHeader from "../components/AppHeader.vue";
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 700px;
+  width: 80%;
+  max-width: 900px;
   opacity: 0.9;
   z-index: 0;
   pointer-events: none;
