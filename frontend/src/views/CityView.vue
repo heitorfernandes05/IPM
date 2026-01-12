@@ -34,7 +34,7 @@
         <div class="metric-card">
           <div class="metric-header">
             <div class="metric-label">Anomalies</div>
-            <button class="view-btn" @click="goAnomalies">View</button>
+            <button class="view-btn-alt" @click="goAnomalies">View</button>
           </div>
           <div class="metric-body">
             <img class="metric-icon" :src="markIcon" alt="Anomalies" />
@@ -797,9 +797,15 @@ function parsePrice(value) {
   return Number.isFinite(num) ? num : null;
 }
 
-function occupancyPercent(value) {
+function parseNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
   const num = Number(value);
-  if (!Number.isFinite(num)) return null;
+  return Number.isFinite(num) ? num : null;
+}
+
+function occupancyPercent(value) {
+  const num = parseNumber(value);
+  if (num === null) return null;
   const pct = (num / 365) * 100;
   return Math.min(Math.max(pct, 0), 100);
 }
@@ -897,15 +903,30 @@ function recomputeFromListings() {
     stats.value.occRate = null;
   }
 
-  stats.value.anomalies = filtered.filter((x) => {
-    const occ = Number(x.estimated_occupancy_l365d);
-    const avail = Number(x.availability_365);
-    const hasOccNumber = !Number.isNaN(occ);
+  const priceMean = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
+  const priceVariance = prices.length
+    ? prices.reduce((sum, v) => sum + Math.pow(v - priceMean, 2), 0) / prices.length
+    : 0;
+  const priceStd = Math.sqrt(priceVariance);
+  const priceThreshold = Math.max(priceMean * 3, priceMean + priceStd * 2);
+
+  let anomalyCount = 0;
+  filtered.forEach((x) => {
+    const occ = parseNumber(x.estimated_occupancy_l365d);
+    const avail = parseNumber(x.availability_365);
+    const price = parsePrice(x.price);
+    const hasOccNumber = Number.isFinite(occ);
+    const hasAvail = Number.isFinite(avail);
+
     const occAnomaly = hasOccNumber && occ >= 300;
-    const checkAvail = !hasOccNumber;
-    const availAnomaly = checkAvail && !Number.isNaN(avail) && avail < 65;
-    return occAnomaly || availAnomaly;
-  }).length;
+    if (occAnomaly) anomalyCount += 1;
+
+    if (Number.isFinite(price) && priceThreshold > 0 && price >= priceThreshold) {
+      anomalyCount += 1;
+    }
+
+  });
+  stats.value.anomalies = anomalyCount;
 
   const nights = filtered
     .map((x) => Number(x.minimum_nights))
@@ -1505,6 +1526,18 @@ watch(
   font-size: 12px;
 }
 
+.view-btn-alt {
+  border: none;
+  background: #b7d6d8;
+  color: #2c8a8d;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(31, 120, 130, 0.25);
+  font-size: 12px;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 300px 1fr;
@@ -1625,7 +1658,7 @@ watch(
   top: 44px;
   left: 0;
   background: rgba(195, 225, 233, 0.45);
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(50px);
   border-radius: 12px;
   box-shadow: 0 18px 36px rgba(16, 40, 73, 0.25), inset 0 0 20px 10px rgba(255, 255, 255, 0.31);
   width: auto;
