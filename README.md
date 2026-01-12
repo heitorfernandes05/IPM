@@ -6,3 +6,5 @@ Template do Repositório de Grupo
 * Aluno1: Heitor Araújo Fernandes (a106933)
 * Aluno2: Henrique Moura Palma Brito (a107378)
 * Aluno3: José Pedro Joaquim Pereira (a106874)
+
+Link da drive para visualização do vídeo: https://drive.google.com/drive/folders/12qEA-b33Xb_mBF76UYETu2pl98u9yhFU?usp=sharing

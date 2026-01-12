@@ -41,7 +41,6 @@
             </div>
           </div>
         </div>
-        <button class="pill filters">Filters</button>
       </div>
 
       <div class="section-label">Cities with the most listings</div>
@@ -209,7 +208,7 @@ const featuredCities = computed(() => {
       const diff = (Number(b.listingCount) || 0) - (Number(a.listingCount) || 0);
       return diff !== 0 ? diff : a.name.localeCompare(b.name);
     })
-    .slice(0, 9);
+    .slice(0, 8);
 });
 
 const compareCities = computed(() => allCities.value);
@@ -332,7 +331,7 @@ onMounted(() => {
   grid-template-columns: 1fr auto;
   gap: 12px;
   align-items: center;
-  margin: 28px 0 84px;
+  margin: 28px 0 42px;
 }
 
 .search-box {
@@ -422,10 +421,6 @@ onMounted(() => {
   padding: 12px 22px;
   box-shadow: 0 14px 28px rgba(40, 132, 139, 0.35);
   cursor: pointer;
-}
-
-.filters {
-  min-width: 104px;
 }
 
 .section-label {

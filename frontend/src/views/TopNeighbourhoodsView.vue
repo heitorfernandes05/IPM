@@ -10,42 +10,65 @@
 
       <div class="content">
         <section class="chart-card">
-          <VChart v-if="topHoods.length" class="chart" :option="topHoodsOption" autoresize />
+          <VChart
+            v-if="topHoods.length"
+            ref="chartRef"
+            class="chart"
+            :option="topHoodsOption"
+            autoresize
+          />
           <div v-else class="placeholder">Loading neighbourhood data…</div>
         </section>
 
         <aside class="options-card">
           <h3>Options</h3>
-          <div class="opt-group">
-            <div class="opt-title">Type of Property</div>
-            <label><input type="checkbox" checked /> Entire Home</label>
-            <label><input type="checkbox" /> Shared Room</label>
-            <label><input type="checkbox" /> Private Room</label>
-            <label><input type="checkbox" checked /> Hotel Room</label>
-          </div>
-          <div class="opt-group">
-            <div class="opt-title">Type of Graph</div>
-            <label>
-              <input type="checkbox" :checked="graphType === 'price'" @change="setGraphType('price')" />
-              Price/night
-            </label>
-            <label>
-              <input type="checkbox" :checked="graphType === 'reviews'" @change="setGraphType('reviews')" />
-              Reviews per month
-            </label>
-            <label>
-              <input type="checkbox" :checked="graphType === 'occupancy'" @change="setGraphType('occupancy')" />
-              Occupancy
-            </label>
-          </div>
-          <div class="opt-group">
-            <div class="opt-title">Price Range</div>
-            <div class="slider-track">
-              <div class="slider-thumb"></div>
+          <div class="opt-row">
+            <div class="opt-group">
+              <div class="opt-title">Type of Property</div>
+              <label><input type="checkbox" v-model="propertyFilters.entire" /> Entire Home</label>
+              <label><input type="checkbox" v-model="propertyFilters.shared" /> Shared Room</label>
+              <label><input type="checkbox" v-model="propertyFilters.private" /> Private Room</label>
+              <label><input type="checkbox" v-model="propertyFilters.hotel" /> Hotel Room</label>
             </div>
-            <div class="price-max">200€</div>
+            <div class="opt-group">
+              <div class="opt-title">Type of Graph</div>
+              <label>
+                <input type="checkbox" :checked="graphType === 'price'" @change="setGraphType('price')" />
+                Price/night
+              </label>
+              <label>
+                <input type="checkbox" :checked="graphType === 'reviews'" @change="setGraphType('reviews')" />
+                Reviews per month
+              </label>
+              <label>
+                <input type="checkbox" :checked="graphType === 'occupancy'" @change="setGraphType('occupancy')" />
+                Occupancy
+              </label>
+            </div>
           </div>
-          <button class="apply-btn" disabled>Apply Options</button>
+          <div class="divider"></div>
+          <div class="opt-group price-range">
+            <div class="opt-title">Price Range</div>
+            <div class="chip">{{ formattedPriceRange }}</div>
+            <div class="range-dual">
+              <div class="range-track" :style="priceTrackStyle"></div>
+              <input
+                type="range"
+                :min="priceLimits.min"
+                :max="priceLimits.max"
+                v-model.number="draftFilters.minPrice"
+                @input="syncMinPrice"
+              />
+              <input
+                type="range"
+                :min="priceLimits.min"
+                :max="priceLimits.max"
+                v-model.number="draftFilters.maxPrice"
+                @input="syncMaxPrice"
+              />
+            </div>
+          </div>
+          <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Options</button>
         </aside>
       </div>
 
@@ -54,7 +77,7 @@
           <span class="arrow">⬅</span>
           Back to city overview
         </button>
-        <button class="nav-btn secondary" @click="generateReport">
+        <button class="nav-btn" @click="generateReport">
           Generate report (PDF)
         </button>
       </div>
@@ -65,7 +88,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from "vue";
+import { onMounted, ref, computed, reactive, nextTick } from "vue";
 import { use } from "echarts/core";
 import { BarChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
@@ -81,7 +104,20 @@ const props = defineProps({ city: String });
 const router = useRouter();
 const route = useRoute();
 
+const chartRef = ref(null);
 const topHoods = ref([]);
+const propertyFilters = reactive({
+  entire: true,
+  private: true,
+  shared: true,
+  hotel: true,
+});
+
+const priceLimits = ref({ min: 0, max: 1000 });
+const draftFilters = ref({
+  minPrice: 0,
+  maxPrice: 1000,
+});
 const error = ref("");
 const graphType = ref("price");
 
@@ -96,6 +132,31 @@ const metricLabel = computed(() => {
 });
 
 const metricLabelLower = computed(() => metricLabel.value);
+
+const anyPropertySelected = computed(
+  () =>
+    propertyFilters.entire ||
+    propertyFilters.private ||
+    propertyFilters.shared ||
+    propertyFilters.hotel
+);
+
+const formattedPriceRange = computed(() => {
+  const min = Math.round(draftFilters.value.minPrice);
+  const max = Math.round(draftFilters.value.maxPrice);
+  return `${min}€ - ${max}€`;
+});
+
+const priceTrackStyle = computed(() => {
+  const min = priceLimits.value.min;
+  const max = priceLimits.value.max;
+  const span = max - min || 1;
+  const start = ((draftFilters.value.minPrice - min) / span) * 100;
+  const end = ((draftFilters.value.maxPrice - min) / span) * 100;
+  return {
+    background: `linear-gradient(90deg, #d0dbe3 ${start}%, #2c8a8d ${start}%, #2c8a8d ${end}%, #d0dbe3 ${end}%)`,
+  };
+});
 
 const metricUnit = computed(() => {
   if (graphType.value === "price") return "€";
@@ -173,6 +234,23 @@ function setGraphType(type) {
   load();
 }
 
+function syncMinPrice() {
+  if (draftFilters.value.minPrice > draftFilters.value.maxPrice) {
+    draftFilters.value.maxPrice = draftFilters.value.minPrice;
+  }
+}
+
+function syncMaxPrice() {
+  if (draftFilters.value.maxPrice < draftFilters.value.minPrice) {
+    draftFilters.value.minPrice = draftFilters.value.maxPrice;
+  }
+}
+
+function applyOptions() {
+  // Layout parity only; these filters are not yet wired into the data request.
+  alert("Options applied (UI only). Filtering not yet wired to data.");
+}
+
 async function load() {
   error.value = "";
   topHoods.value = [];
@@ -226,8 +304,47 @@ function goBack() {
   router.push(`/city/${props.city}`);
 }
 
-function generateReport() {
-  alert("Report generation not implemented yet.");
+const getChartInstance = () => {
+  const comp = chartRef.value;
+  return comp?.getInstance?.() || comp?.getEchartsInstance?.() || comp?.chart || null;
+};
+
+async function generateReport() {
+  await nextTick();
+  const inst = getChartInstance();
+  if (!inst) {
+    alert("Chart is not available to export right now. Try again after it loads.");
+    return;
+  }
+
+  const dataUrl = inst.getDataURL({ pixelRatio: 3, backgroundColor: "#ffffff" });
+  if (!dataUrl) {
+    alert("Could not render chart for export.");
+    return;
+  }
+
+  const title = `Top 5 neighbourhoods - ${cityTitle.value}`;
+  const popup = window.open("", "_blank", "width=1000,height=800");
+  if (!popup) {
+    alert("Please allow pop-ups to export the PDF.");
+    return;
+  }
+
+  popup.document.write(`
+    <html>
+      <head><title>${title}</title></head>
+      <body style="margin:0;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#f3f6fa;font-family:Arial,sans-serif;color:#1b2d4b;">
+        <h2 style="margin:0 0 8px;">${title}</h2>
+        <img src="${dataUrl}" style="max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 10px 28px rgba(16,40,73,0.18);" />
+        <script>
+          window.onload = function() {
+            setTimeout(function() { window.print(); }, 250);
+          };
+        <\/script>
+      </body>
+    </html>
+  `);
+  popup.document.close();
 }
 
 onMounted(load);
@@ -284,21 +401,27 @@ onMounted(load);
 }
 
 .options-card {
-  background: #d7e6ec;
+  background: #c8d8e0;
   border-radius: 18px;
-  padding: 16px;
+  padding: 18px 16px;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
 }
 
 .options-card h3 {
   text-align: center;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-size: 22px;
 }
 
+.opt-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .opt-group {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   font-weight: 800;
 }
 
@@ -307,34 +430,89 @@ onMounted(load);
 }
 
 .opt-group label {
-  display: block;
-  margin: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
+  line-height: 1.4;
 }
 
-.slider-track {
+.opt-group input[type="checkbox"] {
+  accent-color: #28848b;
+}
+
+.divider {
+  height: 1px;
+  background: rgba(27, 45, 75, 0.15);
+  margin: 10px 0 12px;
+}
+
+.price-range {
+  display: grid;
+  gap: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  background: #eef3f5;
+  border: 1px solid rgba(27, 45, 75, 0.12);
+  padding: 10px 12px;
+  border-radius: 12px;
+  width: 100%;
+}
+
+.range-dual {
   position: relative;
-  height: 8px;
-  background: linear-gradient(90deg, #1b2d4b 50%, #73b9c5 50%);
-  border-radius: 10px;
-  margin: 6px 0;
+  height: 48px;
 }
 
-.slider-thumb {
+.range-track {
   position: absolute;
-  left: 60%;
+  left: 0;
+  right: 0;
   top: 50%;
-  transform: translate(-50%, -50%);
-  width: 16px;
-  height: 16px;
+  transform: translateY(-50%);
+  height: 10px;
+  border-radius: 12px;
+  background: #d0dbe3;
+  overflow: hidden;
+}
+
+.range-dual input[type="range"] {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  width: 100%;
+  pointer-events: none;
+  background: none;
+  -webkit-appearance: none;
+}
+
+.range-dual input[type="range"]::-webkit-slider-thumb {
+  pointer-events: all;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #2c8a8d;
-  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: 2px solid #f7fbff;
+  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
+  -webkit-appearance: none;
 }
 
-.price-max {
-  text-align: right;
-  font-weight: 800;
+.range-dual input[type="range"]::-moz-range-thumb {
+  pointer-events: all;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2c8a8d;
+  border: 2px solid #f7fbff;
+  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
 }
 
 .apply-btn {
@@ -346,8 +524,13 @@ onMounted(load);
   background: #2c8a8d;
   color: #fff;
   font-weight: 800;
+  cursor: pointer;
+  opacity: 0.95;
+}
+
+.apply-btn:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
-  opacity: 0.85;
 }
 
 .actions {
