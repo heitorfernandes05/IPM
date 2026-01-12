@@ -9,6 +9,7 @@ import TemporalView from "../views/TemporalView.vue";
 import StatisticsView from "../views/StatisticsView.vue";
 import CompareView from "../views/CompareView.vue";
 import CityAnomaliesView from "../views/CityAnomaliesView.vue";
+import TopNeighbourhoodsView from "../views/TopNeighbourhoodsView.vue";
 
 // Páginas gerais
 import AboutView from "../views/AboutView.vue";
@@ -32,6 +33,12 @@ const routes = [
     path: "/city/:city/temporal",
     name: "temporal",
     component: TemporalView,
+    props: true,
+  },
+  {
+    path: "/city/:city/top-neighbourhoods",
+    name: "top-neighbourhoods",
+    component: TopNeighbourhoodsView,
     props: true,
   },
   {

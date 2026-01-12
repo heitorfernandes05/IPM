@@ -285,7 +285,10 @@
           </div>
 
           <div class="panel top-hoods-panel">
-            <div class="panel-header">Top 5 neighbourhoods</div>
+            <div class="panel-header with-btn">
+              <span>Top 5 neighbourhoods</span>
+              <button class="view-btn panel-view" @click="goTopNeighbourhoods">View</button>
+            </div>
             <div v-if="topHoods.length" class="top-hoods">
               <VChart class="chart" :option="topHoodsOption" autoresize />
             </div>
@@ -1036,6 +1039,10 @@ const goTemporal = () => {
   else delete query.pmax;
 
   router.push({ path: `/city/${props.city}/temporal`, query });
+};
+
+const goTopNeighbourhoods = () => {
+  router.push(`/city/${props.city}/top-neighbourhoods`);
 };
 
 function selectCity(value) {

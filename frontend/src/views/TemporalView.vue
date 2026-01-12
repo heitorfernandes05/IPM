@@ -5,7 +5,7 @@
     <main class="container">
       <h1 class="title">Temporal Analysis - {{ cityTitle }}</h1>
       <p class="subtitle">
-        Evolution of occupancy rate and average price per night in {{ cityTitle }}
+        Evolution of {{ metricLabelLower }} in {{ cityTitle }}
       </p>
 
       <div class="content">
@@ -100,6 +100,7 @@ const route = useRoute();
 
 const points = ref([]);
 const error = ref("");
+const graphType = ref("occupancy");
 
 const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
@@ -244,13 +245,52 @@ const axisLabelStyle = {
 const temporalOption = computed(() => {
   const labels = points.value.map((p) => p.label);
   const values = points.value.map((p) => p.value);
+
+  const yName =
+    graphType.value === "price"
+      ? "Average price per night (€)"
+      : graphType.value === "reviews"
+        ? "Reviews per month"
+        : "Occupancy rate (%)";
+
+  const fmtValue = (val) => {
+    if (graphType.value === "price") return `€${val}`;
+    if (graphType.value === "occupancy") return `${val}%`;
+    return String(val);
+  };
+
+  const yAxis =
+    graphType.value === "occupancy"
+      ? {
+          type: "value",
+          min: 0,
+          max: 100,
+          interval: 20,
+          name: yName,
+          nameLocation: "middle",
+          nameGap: 40,
+          nameTextStyle: { ...axisLabelStyle },
+          axisLabel: { ...axisLabelStyle },
+          splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+        }
+      : {
+          type: "value",
+          min: 0,
+          name: yName,
+          nameLocation: "middle",
+          nameGap: 46,
+          nameTextStyle: { ...axisLabelStyle },
+          axisLabel: { ...axisLabelStyle },
+          splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+        };
+
   return {
     grid: { left: 56, right: 16, top: 16, bottom: 32 },
     tooltip: {
       trigger: "axis",
       formatter: (params) => {
         const p = Array.isArray(params) ? params[0] : params;
-        return `${p.axisValue}<br/>${p.value}%`;
+        return `${p.axisValue}<br/>${fmtValue(p.value)}`;
       },
     },
     xAxis: {
@@ -259,18 +299,7 @@ const temporalOption = computed(() => {
       axisLabel: { ...axisLabelStyle },
       axisTick: { alignWithLabel: true },
     },
-    yAxis: {
-      type: "value",
-      min: 0,
-      max: 100,
-      interval: 20,
-      name: "Occupancy rate (%)",
-      nameLocation: "middle",
-      nameGap: 40,
-      nameTextStyle: { ...axisLabelStyle },
-      axisLabel: { ...axisLabelStyle },
-      splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
-    },
+    yAxis,
     series: [
       {
         type: "line",
