@@ -5,7 +5,7 @@
     <main class="container">
       <h1 class="title">Temporal Analysis - {{ cityTitle }}</h1>
       <p class="subtitle">
-        Evolution of occupancy rate and average price per night in {{ cityTitle }}
+        Evolution of {{ metricLabelLower }} in {{ cityTitle }}
       </p>
 
       <div class="content">
@@ -25,9 +25,18 @@
           </div>
           <div class="opt-group">
             <div class="opt-title">Type of Graph</div>
-            <label><input type="checkbox" checked /> Price/night</label>
-            <label><input type="checkbox" /> Reviews per month</label>
-            <label><input type="checkbox" /> Occupancy</label>
+            <label>
+              <input type="checkbox" :checked="graphType === 'price'" @change="setGraphType('price')" />
+              Price/night
+            </label>
+            <label>
+              <input type="checkbox" :checked="graphType === 'reviews'" @change="setGraphType('reviews')" />
+              Reviews per month
+            </label>
+            <label>
+              <input type="checkbox" :checked="graphType === 'occupancy'" @change="setGraphType('occupancy')" />
+              Occupancy
+            </label>
           </div>
           <div class="opt-group">
             <div class="opt-title">Price Range</div>
@@ -74,10 +83,19 @@ const route = useRoute();
 
 const points = ref([]);
 const error = ref("");
+const graphType = ref("occupancy");
 
 const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
 );
+
+const metricLabel = computed(() => {
+  if (graphType.value === "price") return "average price per night";
+  if (graphType.value === "reviews") return "average reviews per month";
+  return "average occupancy rate";
+});
+
+const metricLabelLower = computed(() => metricLabel.value);
 
 const axisLabelStyle = {
   color: "#1b2d4b",
@@ -88,13 +106,52 @@ const axisLabelStyle = {
 const temporalOption = computed(() => {
   const labels = points.value.map((p) => p.label);
   const values = points.value.map((p) => p.value);
+
+  const yName =
+    graphType.value === "price"
+      ? "Average price per night (€)"
+      : graphType.value === "reviews"
+        ? "Reviews per month"
+        : "Occupancy rate (%)";
+
+  const fmtValue = (val) => {
+    if (graphType.value === "price") return `€${val}`;
+    if (graphType.value === "occupancy") return `${val}%`;
+    return String(val);
+  };
+
+  const yAxis =
+    graphType.value === "occupancy"
+      ? {
+          type: "value",
+          min: 0,
+          max: 100,
+          interval: 20,
+          name: yName,
+          nameLocation: "middle",
+          nameGap: 40,
+          nameTextStyle: { ...axisLabelStyle },
+          axisLabel: { ...axisLabelStyle },
+          splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+        }
+      : {
+          type: "value",
+          min: 0,
+          name: yName,
+          nameLocation: "middle",
+          nameGap: 46,
+          nameTextStyle: { ...axisLabelStyle },
+          axisLabel: { ...axisLabelStyle },
+          splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
+        };
+
   return {
     grid: { left: 56, right: 16, top: 16, bottom: 32 },
     tooltip: {
       trigger: "axis",
       formatter: (params) => {
         const p = Array.isArray(params) ? params[0] : params;
-        return `${p.axisValue}<br/>${p.value}%`;
+        return `${p.axisValue}<br/>${fmtValue(p.value)}`;
       },
     },
     xAxis: {
@@ -103,18 +160,7 @@ const temporalOption = computed(() => {
       axisLabel: { ...axisLabelStyle },
       axisTick: { alignWithLabel: true },
     },
-    yAxis: {
-      type: "value",
-      min: 0,
-      max: 100,
-      interval: 20,
-      name: "Occupancy rate (%)",
-      nameLocation: "middle",
-      nameGap: 40,
-      nameTextStyle: { ...axisLabelStyle },
-      axisLabel: { ...axisLabelStyle },
-      splitLine: { lineStyle: { color: "rgba(0, 0, 0, 0.08)" } },
-    },
+    yAxis,
     series: [
       {
         type: "line",
@@ -141,16 +187,38 @@ async function load() {
       qp.set("city", props.city);
       qp.set("quarter", q);
       const data = await apiGet(`/listings?${qp.toString()}`);
-      const occs = data
-        .map((x) => Number(x.estimated_occupancy_l365d))
-        .filter((n) => Number.isFinite(n) && n >= 0);
-      const avg = occs.length ? occs.reduce((a, b) => a + b, 0) / occs.length : 0;
-      tempData.push({ quarter: q, label: labelMap[q] || q.toUpperCase(), value: Number(avg.toFixed(1)) });
+
+      let values = [];
+      if (graphType.value === "price") {
+        values = (data || [])
+          .map((x) => Number(String(x.price ?? "").replace(/[^\d.]/g, "")))
+          .filter((n) => Number.isFinite(n) && n > 0);
+      } else if (graphType.value === "reviews") {
+        values = (data || [])
+          .map((x) => Number(x.reviews_per_month))
+          .filter((n) => Number.isFinite(n) && n >= 0);
+      } else {
+        values = (data || [])
+          .map((x) => Number(x.estimated_occupancy_l365d))
+          .filter((n) => Number.isFinite(n) && n >= 0);
+      }
+
+      const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+      tempData.push({
+        quarter: q,
+        label: labelMap[q] || q.toUpperCase(),
+        value: Number(avg.toFixed(1)),
+      });
     }
     points.value = tempData;
   } catch (e) {
     error.value = String(e);
   }
+}
+
+function setGraphType(type) {
+  graphType.value = type;
+  load();
 }
 
 function goBack() {
