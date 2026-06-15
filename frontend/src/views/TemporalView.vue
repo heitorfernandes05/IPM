@@ -47,19 +47,19 @@
                 type="range"
                 :min="priceLimits.min"
                 :max="priceLimits.max"
-                v-model.lazy.number="draftFilters.minPrice"
+                v-model.number="draftFilters.minPrice"
                 @input="syncMinPrice"
               />
               <input
                 type="range"
                 :min="priceLimits.min"
                 :max="priceLimits.max"
-                v-model.lazy.number="draftFilters.maxPrice"
+                v-model.number="draftFilters.maxPrice"
                 @input="syncMaxPrice"
               />
             </div>
           </div>
-          <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Options</button>
+          <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Filters</button>
         </aside>
       </div>
 
@@ -548,14 +548,15 @@ watch(
   background: #b7d6d8;
   border-radius: 18px;
   padding: 18px 16px;
-  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
 }
 
 .options-card h3 {
-  text-align: center;
-  margin: 0 0 14px;
+  text-align: left;
+  margin: 0 0 10px;
   font-size: 22px;
+  color: #18325a;
 }
 
 .opt-row {
@@ -574,12 +575,14 @@ watch(
 }
 
 .opt-group label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 4px 0;
   font-weight: 600;
 }
 
-.opt-group input[type="checkbox"] {
+.opt-group input{
   accent-color: #28848b;
 }
 

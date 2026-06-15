@@ -54,24 +54,26 @@
               <div class="chip">{{ formattedPriceRange }}</div>
               <div class="range-dual">
                 <div class="range-track" :style="priceTrackStyle"></div>
-                <input
-                  type="range"
-                  :min="priceLimits.min"
-                  :max="priceLimits.max"
-                  v-model.number="draftFilters.minPrice"
-                  @input="syncMinPrice"
-                />
-                <input
-                  type="range"
-                  :min="priceLimits.min"
-                  :max="priceLimits.max"
-                  v-model.number="draftFilters.maxPrice"
-                  @input="syncMaxPrice"
-                />
+              <input
+                :key="`min-${priceKey}`"
+                type="range"
+                :min="priceLimits.min"
+                :max="priceLimits.max"
+                v-model.number="draftFilters.minPrice"
+                @input="syncMinPrice"
+              />
+              <input
+                :key="`max-${priceKey}`"
+                type="range"
+                :min="priceLimits.min"
+                :max="priceLimits.max"
+                v-model.number="draftFilters.maxPrice"
+                @input="syncMaxPrice"
+              />
               </div>
             </div>
             <button class="apply-btn" :disabled="!hasPendingFilters" @click="applyFilters">
-              Apply Options
+              Apply Filters
             </button>
           </div>
         </aside>
@@ -138,6 +140,10 @@ const applyFilters = () => {
     maxPrice: draftFilters.value.maxPrice,
   };
 };
+
+const priceKey = computed(
+  () => `${priceLimits.value.min}-${priceLimits.value.max}`
+);
 
 const formattedPriceRange = computed(() => {
   const min = Math.round(draftFilters.value.minPrice);
@@ -210,8 +216,8 @@ const parsePrice = (value) => {
   return Number.isFinite(num) ? num : Number.NaN;
 };
 
-const priceStats = computed(() => {
-  const values = listings.value
+const computePriceStats = (rows) => {
+  const values = rows
     .map((row) => parsePrice(row.price))
     .filter((v) => Number.isFinite(v));
   if (!values.length) {
@@ -223,19 +229,32 @@ const priceStats = computed(() => {
   const std = Math.sqrt(variance);
   const threshold = Math.max(mean * 3, mean + std * 2);
   return { mean, std, threshold };
-});
+};
+
+const filterRows = (rows, filters) => {
+  const minPrice = Number(filters.minPrice);
+  const maxPrice = Number(filters.maxPrice);
+  return rows.filter((row) => {
+    const neighbourhood = row.neighbourhood_cleansed || row.neighbourhood || "Unknown";
+    if (filters.neighbourhood !== "All" && neighbourhood !== filters.neighbourhood) {
+      return false;
+    }
+    if (Number.isFinite(minPrice) && Number.isFinite(maxPrice)) {
+      const price = parsePrice(row.price);
+      if (!Number.isFinite(price)) return false;
+      if (price < minPrice || price > maxPrice) return false;
+    }
+    return true;
+  });
+};
 
 const anomalies = computed(() => {
-  const { mean, threshold } = priceStats.value;
   const results = [];
-  const synthetic = listings.value.filter((row) => {
-    const source = String(row.source || "").toLowerCase();
-    const name = String(row.name || "").toLowerCase();
-    return source === "synthetic" || name.startsWith("synthetic ");
-  });
-  const baseRows = synthetic.length ? synthetic : listings.value;
+  const baseRows = listings.value;
+  const filteredRows = filterRows(baseRows, appliedFilters.value);
+  const { mean, threshold } = computePriceStats(filteredRows);
 
-  baseRows.forEach((row) => {
+  filteredRows.forEach((row) => {
     const id = row.id || `${row.listing_url || row.name || Math.random()}`;
     const name = row.name || `Listing ${id}`;
     const neighbourhood = row.neighbourhood_cleansed || row.neighbourhood || "Unknown";
@@ -261,7 +280,7 @@ const anomalies = computed(() => {
       });
     }
 
-    if (priceSpike) {
+    if (priceSpike && !highOccupancy) {
       results.push({
         id: `${id}-spike`,
         type: "spike",
@@ -304,8 +323,16 @@ const loadListings = async () => {
     const minPrice = pricesAll.length ? Math.floor(Math.min(...pricesAll)) : 0;
     const maxPrice = pricesAll.length ? Math.ceil(Math.max(...pricesAll)) : 0;
     priceLimits.value = { min: minPrice, max: maxPrice };
-    draftFilters.value = clampFilters({ ...draftFilters.value, minPrice, maxPrice }, priceLimits.value);
-    appliedFilters.value = clampFilters({ ...appliedFilters.value, minPrice, maxPrice }, priceLimits.value);
+    draftFilters.value = {
+      ...draftFilters.value,
+      minPrice,
+      maxPrice,
+    };
+    appliedFilters.value = {
+      ...appliedFilters.value,
+      minPrice,
+      maxPrice,
+    };
     const names = new Set(neighbourhoodOptions.value);
     if (!names.has(draftFilters.value.neighbourhood)) {
       draftFilters.value.neighbourhood = "All";
@@ -409,7 +436,7 @@ const goBack = () => {
   background: #b7d6d8;
   border-radius: 18px;
   padding: 16px;
-  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
 }
 
@@ -419,14 +446,20 @@ const goBack = () => {
   gap: 16px;
 }
 .options-card h3 {
-  text-align: center;
+  text-align: left;
   margin: 0 0 12px;
   font-size: 22px;
+  color: #18325a;
 }
 .opt-group {
   margin-bottom: 12px;
   font-weight: 800;
 }
+
+.opt-group input{
+  accent-color: #28848b;
+}
+
 .opt-title {
   margin-bottom: 6px;
 }

@@ -75,7 +75,7 @@
           </section>
 
           <section class="options-card">
-            <div class="panel-title">Options</div>
+            <div class="panel-title">Filters</div>
             <div class="options-grid">
               <div class="opt-group">
                 <div class="opt-title">Type of Property</div>
@@ -93,18 +93,12 @@
               </div>
             </div>
             <div class="price-range">
-              <div class="price-row">
-                <div class="opt-title">Price Range</div>
-                <div class="price-values">
-                  {{ normalizedPriceRange.min }} - {{ normalizedPriceRange.max }} EUR
-                </div>
-              </div>
-              <div class="price-slider">
-                <div class="price-track"></div>
-                <div class="price-fill" :style="priceFillStyle"></div>
+              <div class="opt-title">Price Range</div>
+              <div class="chip">{{ formattedPriceRange }}</div>
+              <div class="range-dual">
+                <div class="range-track" :style="priceTrackStyle"></div>
                 <input
                   v-model.number="priceRange.min"
-                  class="price-thumb min"
                   type="range"
                   :min="priceMinLimit"
                   :max="priceMaxLimit"
@@ -114,7 +108,6 @@
                 />
                 <input
                   v-model.number="priceRange.max"
-                  class="price-thumb max"
                   type="range"
                   :min="priceMinLimit"
                   :max="priceMaxLimit"
@@ -129,7 +122,7 @@
       </div>
 
       <div class="actions">
-        <button class="nav-btn" @click="goBack">&larr; Back to city overview</button>
+        <button class="nav-btn" @click="goBack">⬅ Back to city overview</button>
         <button class="nav-btn" @click="generateReport">
           Generate report (PDF)
         </button>
@@ -218,12 +211,18 @@ const priceFilterActive = computed(() => {
   const { min, max } = normalizedPriceRange.value;
   return min > priceMinLimit || max < priceMaxLimit;
 });
-const priceFillStyle = computed(() => {
+const formattedPriceRange = computed(() => {
+  const { min, max } = normalizedPriceRange.value;
+  return `${min}€ - ${max}€`;
+});
+const priceTrackStyle = computed(() => {
   const { min, max } = normalizedPriceRange.value;
   const range = priceMaxLimit - priceMinLimit || 1;
-  const left = ((min - priceMinLimit) / range) * 100;
-  const right = 100 - ((max - priceMinLimit) / range) * 100;
-  return { left: `${left}%`, right: `${right}%` };
+  const start = ((min - priceMinLimit) / range) * 100;
+  const end = ((max - priceMinLimit) / range) * 100;
+  return {
+    background: `linear-gradient(90deg, #d0dbe3 ${start}%, #2c8a8d ${start}%, #2c8a8d ${end}%, #d0dbe3 ${end}%)`,
+  };
 });
 
 const filteredCityOptions = computed(() => {
@@ -589,13 +588,13 @@ onMounted(() => {
 
 .container {
   max-width: 1200px;
+  height: 100%;
   margin: 0 auto;
   padding: 24px 20px 40px;
 }
 
 .header {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
@@ -668,7 +667,7 @@ onMounted(() => {
   background: #f8fbfd;
   border-radius: 18px;
   padding: 14px;
-  min-height: 420px;
+  max-height: 720px;
   height: 100%;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
   display: flex;
@@ -702,6 +701,7 @@ onMounted(() => {
   padding: 14px;
   box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
+  max-height: 300px;
 }
 
 .panel-title {
@@ -754,9 +754,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 240px;
+  max-height: 170px;
   overflow: auto;
   padding-right: 2px;
+  border-radius: 8px;
 }
 
 .city-option {
@@ -817,10 +818,10 @@ onMounted(() => {
 }
 
 .options-card {
-  background: #d7e6ec;
+  background: #b7d6d8;
   border-radius: 18px;
   padding: 16px;
-  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
 }
 
@@ -840,14 +841,15 @@ onMounted(() => {
 }
 
 .opt-group label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 6px 0;
   font-size: 14px;
   font-weight: 700;
 }
 
 .opt-group input {
-  margin-right: 8px;
   accent-color: #28848b;
 }
 
@@ -855,99 +857,74 @@ onMounted(() => {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid rgba(16, 40, 73, 0.12);
-}
-
-.price-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  font-weight: 700;
   gap: 8px;
-  margin-bottom: 10px;
 }
 
-.price-row .opt-title {
-  margin-bottom: 0;
-}
-
-.price-values {
-  font-size: 12px;
+.chip {
+  display: inline-flex;
+  padding: 8px 10px;
+  background: #e1f0f2;
+  border-radius: 12px;
   font-weight: 700;
   color: #1b2d4b;
-  opacity: 0.8;
 }
 
-.price-slider {
+.range-dual {
   position: relative;
   height: 26px;
-  display: flex;
-  align-items: center;
+  margin-top: 4px;
 }
 
-.price-track {
+.range-track {
   position: absolute;
-  left: 0;
-  right: 0;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(27, 45, 75, 0.2);
-  z-index: 1;
+  left: 4px;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 10px;
+  border-radius: 8px;
+  background: #d0dbe3;
 }
 
-.price-fill {
+.range-dual input[type="range"] {
   position: absolute;
-  height: 4px;
-  border-radius: 999px;
-  background: #2c8a8d;
-  z-index: 2;
-}
-
-.price-thumb {
-  position: absolute;
-  left: 0;
-  right: 0;
-  width: 100%;
-  height: 26px;
-  background: none;
+  left: 0px;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  width: calc(100% - 4px);
+  background: transparent;
   pointer-events: none;
-  appearance: none;
   -webkit-appearance: none;
-  z-index: 3;
 }
 
-.price-thumb::-webkit-slider-runnable-track {
-  background: transparent;
-}
-
-.price-thumb::-webkit-slider-thumb {
+.range-dual input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
   pointer-events: auto;
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #2c8a8d53;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: none;
+}
+
+.range-dual input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
   height: 16px;
+  width: 16px;
   border-radius: 50%;
   background: #2c8a8d;
-  border: 2px solid #e7f2f5;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.2);
-  cursor: pointer;
+  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: none;
 }
 
-.price-thumb::-moz-range-thumb {
-  pointer-events: auto;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #2c8a8d;
-  border: 2px solid #e7f2f5;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.2);
-  cursor: pointer;
-}
-
-.price-thumb::-moz-range-track {
+.range-dual input[type="range"]::-moz-range-track {
   background: transparent;
-}
-
-.price-thumb.max {
-  z-index: 4;
+  border: none;
 }
 
 .actions {

@@ -108,7 +108,7 @@ import AppHeader from "../components/AppHeader.vue";
 
 .note p {
   margin: 6px 0;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .bg {

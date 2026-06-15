@@ -469,7 +469,7 @@ const temporalChartRef = ref(null);
 const topHoodsChartRef = ref(null);
 const rawListings = ref([]);
 const priceLimits = ref({ min: 0, max: 0 });
-const neighbourhoodOpen = ref(true);
+const neighbourhoodOpen = ref(false);
 const draftFilters = ref({
   roomTypes: { entire: true, private: true, shared: true, hotel: true },
   minPrice: 0,
@@ -1039,9 +1039,9 @@ function recomputeFromListings() {
     const hasAvail = Number.isFinite(avail);
 
     const occAnomaly = hasOccNumber && occ >= 300;
-    if (occAnomaly) anomalyCount += 1;
-
-    if (Number.isFinite(price) && priceThreshold > 0 && price >= priceThreshold) {
+    if (occAnomaly) {
+      anomalyCount += 1;
+    } else if (Number.isFinite(price) && priceThreshold > 0 && price >= priceThreshold) {
       anomalyCount += 1;
     }
 
@@ -1792,7 +1792,7 @@ watch(
   border-radius: 18px;
   padding: 18px 16px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
-  max-height: fit-content;
+  max-height: 100%;
 }
 
 .filter-row {
@@ -1819,6 +1819,10 @@ watch(
   margin: 12px 0;
   color: #1b2d4b;
   font-weight: 700;
+}
+
+.filter-group input{
+  accent-color: #28848b;
 }
 
 .neighbourhood-filter {
@@ -2022,7 +2026,7 @@ watch(
 }
 
 .apply-btn {
-  margin-top: 8px;
+  margin-top: auto;
   width: 100%;
   padding: 12px 10px;
   border: none;
@@ -2099,6 +2103,7 @@ watch(
   overflow-y: auto; 
   padding: 8px;
   padding-right: 12px; 
+  border-radius: 14px;
 }
 
 .stat-card {
@@ -2146,7 +2151,7 @@ watch(
   box-sizing: border-box;
   flex: 1;
   height: auto;
-  min-height: 350px;
+  max-height: 330px;
 }
 
 .room-grid {

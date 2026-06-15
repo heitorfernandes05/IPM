@@ -21,7 +21,7 @@
         </section>
 
         <aside class="options-card">
-          <h3>Options</h3>
+          <h3>Filters</h3>
           <div class="opt-row">
             <div class="opt-group">
               <div class="opt-title">Type of Property</div>
@@ -68,7 +68,7 @@
               />
             </div>
           </div>
-          <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Options</button>
+          <button class="apply-btn" :disabled="!anyPropertySelected" @click="applyOptions">Apply Filters</button>
         </aside>
       </div>
 
@@ -112,14 +112,25 @@ const propertyFilters = reactive({
   shared: true,
   hotel: true,
 });
+const appliedPropertyFilters = reactive({
+  entire: true,
+  private: true,
+  shared: true,
+  hotel: true,
+});
 
 const priceLimits = ref({ min: 0, max: 1000 });
 const draftFilters = ref({
   minPrice: 0,
   maxPrice: 1000,
 });
+const appliedFilters = ref({
+  minPrice: 0,
+  maxPrice: 1000,
+});
 const error = ref("");
 const graphType = ref("price");
+const lastCity = ref("");
 
 const cityTitle = computed(() =>
   props.city ? props.city.charAt(0).toUpperCase() + props.city.slice(1) : "City"
@@ -247,8 +258,39 @@ function syncMaxPrice() {
 }
 
 function applyOptions() {
-  // Layout parity only; these filters are not yet wired into the data request.
-  alert("Options applied (UI only). Filtering not yet wired to data.");
+  appliedFilters.value = { ...draftFilters.value };
+  appliedPropertyFilters.entire = propertyFilters.entire;
+  appliedPropertyFilters.private = propertyFilters.private;
+  appliedPropertyFilters.shared = propertyFilters.shared;
+  appliedPropertyFilters.hotel = propertyFilters.hotel;
+  load();
+}
+
+function clampFilters(filters, limits) {
+  const minLimit = Number.isFinite(limits.min) ? limits.min : 0;
+  const maxLimit = Number.isFinite(limits.max) ? limits.max : minLimit;
+  const minValue = Number.isFinite(filters.minPrice) ? filters.minPrice : minLimit;
+  const maxValue = Number.isFinite(filters.maxPrice) ? filters.maxPrice : maxLimit;
+  const clampedMin = Math.max(minLimit, Math.min(minValue, maxLimit));
+  const clampedMax = Math.min(maxLimit, Math.max(maxValue, minLimit));
+  return {
+    minPrice: Math.min(clampedMin, clampedMax),
+    maxPrice: Math.max(clampedMin, clampedMax),
+  };
+}
+
+function parsePrice(value) {
+  const num = Number(String(value ?? "").replace(/[^\d.]/g, ""));
+  return Number.isFinite(num) ? num : null;
+}
+
+function roomTypeKey(value) {
+  const v = String(value || "").toLowerCase();
+  if (v.includes("entire")) return "entire";
+  if (v.includes("private")) return "private";
+  if (v.includes("shared")) return "shared";
+  if (v.includes("hotel")) return "hotel";
+  return "other";
 }
 
 async function load() {
@@ -266,14 +308,45 @@ async function load() {
 
     const data = await apiGet(`/listings?${params.toString()}`);
 
+    const pricesAll = (data || [])
+      .map((x) => parsePrice(x.price))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const minPrice = pricesAll.length ? Math.floor(Math.min(...pricesAll)) : 0;
+    const maxPrice = pricesAll.length ? Math.ceil(Math.max(...pricesAll)) : 0;
+    priceLimits.value = { min: minPrice, max: maxPrice };
+
+    if (props.city && props.city !== lastCity.value) {
+      draftFilters.value = { minPrice, maxPrice };
+      appliedFilters.value = { minPrice, maxPrice };
+      propertyFilters.entire = true;
+      propertyFilters.private = true;
+      propertyFilters.shared = true;
+      propertyFilters.hotel = true;
+      appliedPropertyFilters.entire = true;
+      appliedPropertyFilters.private = true;
+      appliedPropertyFilters.shared = true;
+      appliedPropertyFilters.hotel = true;
+      lastCity.value = props.city;
+    } else {
+      draftFilters.value = clampFilters(draftFilters.value, priceLimits.value);
+      appliedFilters.value = clampFilters(appliedFilters.value, priceLimits.value);
+    }
+
     const hoodMap = new Map();
     (data || []).forEach((x) => {
+      const typeKey = roomTypeKey(x.room_type);
+      if (typeKey !== "other" && !appliedPropertyFilters[typeKey]) return;
+
+      const price = parsePrice(x.price);
+      if (!Number.isFinite(price)) return;
+      if (price < appliedFilters.value.minPrice || price > appliedFilters.value.maxPrice) return;
+
       const hood = x.neighbourhood_cleansed || x.neighbourhood;
       if (!hood) return;
 
       let metric = null;
       if (graphType.value === "price") {
-        metric = Number(String(x.price ?? "").replace(/[^\d.]/g, ""));
+        metric = price;
         if (!Number.isFinite(metric) || metric <= 0) return;
       } else if (graphType.value === "reviews") {
         metric = Number(x.reviews_per_month);
@@ -402,17 +475,18 @@ onMounted(load);
 }
 
 .options-card {
-  background: #c8d8e0;
+  background: #b7d6d8;
   border-radius: 18px;
   padding: 18px 16px;
-  box-shadow: 0 12px 24px rgba(16, 40, 73, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(16, 40, 73, 0.12);
   color: #1b2d4b;
 }
 
 .options-card h3 {
-  text-align: center;
-  margin: 0 0 14px;
+  text-align: left;
+  margin: 0 0 10px;
   font-size: 22px;
+  color: #18325a;
 }
 
 .opt-row {
@@ -455,65 +529,62 @@ onMounted(load);
 
 .chip {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  background: #eef3f5;
-  border: 1px solid rgba(27, 45, 75, 0.12);
-  padding: 10px 12px;
+  padding: 8px 10px;
+  background: #e1f0f2;
   border-radius: 12px;
-  width: 100%;
+  font-weight: 700;
+  color: #1b2d4b;
 }
 
 .range-dual {
   position: relative;
-  height: 48px;
+  height: 26px;
+  margin-top: 8px;
 }
 
 .range-track {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 4px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   height: 10px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #d0dbe3;
-  overflow: hidden;
 }
 
 .range-dual input[type="range"] {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  margin: 0;
-  width: 100%;
+  left: 0px;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  width: calc(100% - 4px);
+  background: transparent;
   pointer-events: none;
-  background: none;
   -webkit-appearance: none;
 }
 
 .range-dual input[type="range"]::-webkit-slider-thumb {
-  pointer-events: all;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #2c8a8d;
-  border: 2px solid #f7fbff;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
   -webkit-appearance: none;
+  pointer-events: auto;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #2c8a8d53;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: none;
 }
 
 .range-dual input[type="range"]::-moz-range-thumb {
-  pointer-events: all;
-  width: 18px;
-  height: 18px;
+  pointer-events: auto;
+  height: 16px;
+  width: 16px;
   border-radius: 50%;
   background: #2c8a8d;
-  border: 2px solid #f7fbff;
-  box-shadow: 0 4px 10px rgba(16, 40, 73, 0.16);
+  box-shadow: 0 6px 12px rgba(44, 138, 141, 0.35);
+  border: none;
 }
 
 .apply-btn {
